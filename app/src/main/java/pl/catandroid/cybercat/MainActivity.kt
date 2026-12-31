@@ -1,0 +1,199 @@
+package pl.catandroid.cybercat
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+
+class MainActivity : Activity() {
+    private lateinit var statusText: TextView
+    private lateinit var moodText: TextView
+    private lateinit var needsText: TextView
+    private var pendingStart=false
+    private val uiHandler=Handler(Looper.getMainLooper())
+    private val refreshTask=object:Runnable {
+        override fun run() { refreshDashboard(); uiHandler.postDelayed(this,2_500L) }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor=Color.rgb(8,13,24)
+        window.navigationBarColor=Color.rgb(8,13,24)
+        buildDashboard()
+        refreshDashboard()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pendingStart) {
+            pendingStart=false
+            if (Settings.canDrawOverlays(this)) startPetService()
+            else Toast.makeText(this,"Nakładka nie została włączona.",Toast.LENGTH_LONG).show()
+        }
+        refreshDashboard()
+        uiHandler.removeCallbacks(refreshTask); uiHandler.post(refreshTask)
+    }
+
+    override fun onPause() { uiHandler.removeCallbacks(refreshTask); super.onPause() }
+
+    private fun buildDashboard() {
+        val scroll=ScrollView(this).apply { setBackgroundColor(Color.rgb(8,13,24)) }
+        val column=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(20),dp(28),dp(20),dp(28))
+        }
+        scroll.addView(column); setContentView(scroll)
+
+        val title=TextView(this).apply {
+            text="CYBER KOTEK"; textSize=29f; setTextColor(0xFF3EE7F8.toInt())
+            typeface=Typeface.create("sans-serif-black",Typeface.BOLD); letterSpacing=0.12f
+        }
+        column.addView(title)
+        val subtitle=label("TWÓJ MAŁY, CYBERNETYCZNY TOWARZYSZ",11f,0xFF8A9BB4.toInt())
+        subtitle.setPadding(0,dp(5),0,dp(22)); column.addView(subtitle)
+
+        val hero=card()
+        statusText=label("Kotek jest wyłączony",16f,Color.WHITE)
+        statusText.typeface=Typeface.DEFAULT_BOLD
+        moodText=label("Nastrój: Spokój",14f,0xFF35E9F8.toInt())
+        needsText=label("",13f,0xFFD6E0EE.toInt())
+        hero.addView(statusText); hero.addView(moodText,marginTop(8))
+        hero.addView(needsText,marginTop(10)); column.addView(hero,marginBottom(14))
+
+        column.addView(button("▶  URUCHOM KOTKA",0xFF123D4B.toInt()) { requestOverlayAndStart() },marginBottom(8))
+        column.addView(button("■  ZATRZYMAJ KOTKA",0xFF402235.toInt()) {
+            stopService(Intent(this,PetOverlayService::class.java))
+            Toast.makeText(this,"Kotek wrócił do swojej kryjówki.",Toast.LENGTH_SHORT).show()
+            refreshDashboard()
+        },marginBottom(18))
+
+        val section=label("OPIEKA NAD KOTKIEM",12f,0xFF8A9BB4.toInt()).apply { typeface=Typeface.DEFAULT_BOLD }
+        column.addView(section,marginBottom(8))
+        addButtonRow(column,"🍣  Nakarm" to { PetState.act(this,"feed"); refreshDashboard() },
+            "♡  Pogłaszcz" to { PetState.act(this,"pet"); refreshDashboard() })
+        addButtonRow(column,"✦  Pobaw się" to { PetState.act(this,"play"); refreshDashboard() },
+            "☾  Drzemka / pobudka" to { PetState.act(this,"sleep"); refreshDashboard() })
+
+        column.addView(label("WYBIERZ MIMIKĘ",12f,0xFF8A9BB4.toInt()).apply {
+            typeface=Typeface.DEFAULT_BOLD; setPadding(0,dp(20),0,dp(8))
+        })
+        val spinner=Spinner(this)
+        val adapter=ArrayAdapter(this,android.R.layout.simple_spinner_item,CatMood.entries.map { it.title })
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spinner.adapter=adapter
+        spinner.setSelection(CatMood.entries.indexOf(PetState.snapshot(this).mood))
+        var first=true
+        spinner.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?)=Unit
+            override fun onItemSelected(parent: AdapterView<*>?,view: View?,position: Int,id: Long) {
+                if (first) { first=false; return }
+                PetState.setMood(this@MainActivity,CatMood.entries[position]); refreshDashboard()
+            }
+        }
+        column.addView(spinner,marginBottom(16))
+        val note=label("Wskazówka: przeciągnij kotka, aby go przenieść. Dotknięcie to głaskanie, a dłuższe przytrzymanie otwiera ten panel. Kotek zatrzymuje animacje po wygaszeniu ekranu.",12f,0xFF8797AE.toInt())
+        column.addView(card().apply { addView(note) })
+        column.addView(label("MVP 0.1.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+            gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
+        })
+    }
+
+    private fun requestOverlayAndStart() {
+        if (Settings.canDrawOverlays(this)) { startPetService(); return }
+        pendingStart=true
+        Toast.makeText(this,"Włącz „Wyświetlanie nad innymi aplikacjami” dla Cyber Kotka.",Toast.LENGTH_LONG).show()
+        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))
+    }
+
+    private fun startPetService() {
+        if (Build.VERSION.SDK_INT>=33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED &&
+            !getPreferences(MODE_PRIVATE).getBoolean("notification_permission_asked",false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("notification_permission_asked",true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),REQUEST_NOTIFICATIONS)
+            return
+        }
+        val intent=Intent(this,PetOverlayService::class.java)
+        if (Build.VERSION.SDK_INT>=26) startForegroundService(intent) else startService(intent)
+        Toast.makeText(this,"Cyber Kotek już wędruje po ekranie!",Toast.LENGTH_SHORT).show()
+        refreshDashboard()
+    }
+
+    override fun onRequestPermissionsResult(code: Int,permissions: Array<out String>,results: IntArray) {
+        super.onRequestPermissionsResult(code,permissions,results)
+        if (code==REQUEST_NOTIFICATIONS && Settings.canDrawOverlays(this)) {
+            val intent=Intent(this,PetOverlayService::class.java)
+            if (Build.VERSION.SDK_INT>=26) startForegroundService(intent) else startService(intent)
+        }
+    }
+
+    private fun refreshDashboard() {
+        if (!::statusText.isInitialized) return
+        val s=PetState.snapshot(this)
+        statusText.text=if (Settings.canDrawOverlays(this)) "Gotowy do spaceru po ekranie" else "Czeka na zgodę na nakładkę"
+        moodText.text="Nastrój: " + s.mood.title
+        needsText.text="Głód  " + bar(s.hunger) + "   Energia  " + bar(100-s.energy) +
+            "\nRadość  " + bar(100-s.happiness) + "   Więź  " + bar(100-s.affection)
+    }
+
+    private fun bar(value: Int): String {
+        val count=(value/20).coerceIn(0,5)
+        return "●".repeat(count)+"○".repeat(5-count)
+    }
+
+    private fun addButtonRow(column: LinearLayout,a: Pair<String,()->Unit>,b: Pair<String,()->Unit>) {
+        val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+        row.addView(button(a.first,0xFF17283B.toInt(),a.second),
+            LinearLayout.LayoutParams(0,dp(54),1f).apply { setMargins(0,0,dp(5),dp(8)) })
+        row.addView(button(b.first,0xFF2C1D3A.toInt(),b.second),
+            LinearLayout.LayoutParams(0,dp(54),1f).apply { setMargins(dp(5),0,0,dp(8)) })
+        column.addView(row)
+    }
+
+    private fun card()=LinearLayout(this).apply {
+        orientation=LinearLayout.VERTICAL; setPadding(dp(16),dp(16),dp(16),dp(16))
+        background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF172236.toInt(),0xFF101827.toInt())).apply {
+            cornerRadius=dp(18).toFloat(); setStroke(dp(1),0xFF2C405B.toInt())
+        }
+    }
+
+    private fun label(value: String,size: Float,color: Int)=TextView(this).apply {
+        text=value; textSize=size; setTextColor(color); setLineSpacing(dp(3).toFloat(),1f)
+    }
+
+    private fun button(value: String,color: Int,action: ()->Unit)=Button(this).apply {
+        text=value; textSize=13f; isAllCaps=false; setTextColor(Color.WHITE)
+        background=GradientDrawable().apply {
+            cornerRadius=dp(14).toFloat(); setColor(color); setStroke(dp(1),0xFF36536B.toInt())
+        }
+        setOnClickListener { action() }
+    }
+
+    private fun marginTop(v: Int)=LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin=dp(v) }
+    private fun marginBottom(v: Int)=LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin=dp(v) }
+    private fun dp(v: Int)=(v*resources.displayMetrics.density).toInt()
+
+    companion object { private const val REQUEST_NOTIFICATIONS=702 }
+}
