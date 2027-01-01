@@ -191,6 +191,7 @@ object PetState {
         edit.apply()
         CatPersonalityMemory.record(context, action)
         CatRelationshipMemory.recordInteraction(context, action)
+        CatInteractionContextMemory.record(context, action)
     }
 
     fun setMood(context: Context, mood: CatMood) {

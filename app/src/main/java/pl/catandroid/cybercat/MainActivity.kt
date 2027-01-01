@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private val needValueLabels = mutableMapOf<String, TextView>()
     private lateinit var personalityText: TextView
     private lateinit var memoryText: TextView
+    private lateinit var dailyRitualText: TextView
     private lateinit var placesText: TextView
     private lateinit var worldSummaryText: TextView
     private lateinit var worldView: CatWorldView
@@ -119,10 +120,12 @@ class MainActivity : Activity() {
         }
         personalityText=label("",12f,0xFF9AB0C8.toInt())
         memoryText=label("",11f,0xFF6D88A4.toInt())
+        dailyRitualText=label("",11f,0xFF8A9BB4.toInt())
         hero.addView(statusText); hero.addView(moodText,marginTop(8))
         hero.addView(dialogueText,marginTop(10))
         hero.addView(personalityText,marginTop(10))
         hero.addView(memoryText,marginTop(6))
+        hero.addView(dailyRitualText,marginTop(8))
         column.addView(hero,marginBottom(14))
 
         val needsCard = card()
@@ -272,7 +275,7 @@ class MainActivity : Activity() {
         column.addView(spinner,marginBottom(16))
         val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc, aby wywołać inną reakcję. Wzrok podąża za palcem tylko na powierzchni samego kotka, po czym łagodnie wraca do centrum. Ulubione interakcje wpływają na jego spontaniczne mikrozachowania. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("VERSION 2.1.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 2.2.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -407,6 +410,8 @@ class MainActivity : Activity() {
             "„" + CatDialogue.message(s) + "”"
         }
         relationshipSummaryText.text = CatRelationshipMemory.summary(this)
+        dailyRitualText.text = CatDailyRitualMemory.summary(this) + "\n" +
+            CatInteractionContextMemory.summary(this)
         personalityText.text = "Charakter: " + profile.archetype() + " • " + profile.bondTitle()
         profileDetailsText.text =
             "Ciekawość       " + bar(profile.curiosity) + "  " + profile.curiosity + "/100" +

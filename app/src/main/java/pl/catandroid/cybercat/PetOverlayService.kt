@@ -46,6 +46,8 @@ class PetOverlayService : Service() {
     private var chaseUntil = 0L
     private var behavior=CatBehavior.IDLE
     private val microBehaviorEngine = CatMicroBehaviorEngine()
+    private var behaviorMoodOverride: CatMood? = null
+    private var behaviorMoodOverrideUntil = 0L
     private var hideSeekActive = false
     private var hideSeekHidden = false
     private var hideSeekUntil = 0L
@@ -89,6 +91,10 @@ class PetOverlayService : Service() {
             val now = SystemClock.uptimeMillis()
             val wasSleeping = previousSleepingState
             previousSleepingState = state.sleeping
+            if (state.sleeping) {
+                behaviorMoodOverride = null
+                behaviorMoodOverrideUntil = 0L
+            }
 
             if (CatWorldAutonomy.isEnabled(this@PetOverlayService) &&
                 now >= nextWorldVisitAt && !hideSeekActive && behavior != CatBehavior.CHASE) {
@@ -133,17 +139,28 @@ class PetOverlayService : Service() {
             }
 
             if (now >= behaviorUntil && !hideSeekActive) {
-                val canOfferPlay = !state.sleeping &&
-                    state.energy >= MIN_INVITE_ENERGY &&
-                    state.hunger < MAX_INVITE_HUNGER &&
-                    CatDailyRhythm.currentPhase() != CatDayPhase.NIGHT &&
-                    CatPersonalityMemory.shouldInviteForPlay(this@PetOverlayService)
+                val ritual = CatDailyRitualMemory.claimNext(
+                    this@PetOverlayService, state, System.currentTimeMillis()
+                )
+                if (ritual != null) {
+                    behavior = ritual.behavior
+                    behaviorUntil = now + ritual.durationMs
+                    behaviorMoodOverride = ritual.mood
+                    behaviorMoodOverrideUntil = behaviorUntil
+                } else {
+                    behaviorMoodOverride = null
+                    behaviorMoodOverrideUntil = 0L
+                    val canOfferPlay = !state.sleeping &&
+                        state.energy >= MIN_INVITE_ENERGY &&
+                        state.hunger < MAX_INVITE_HUNGER &&
+                        CatDailyRhythm.currentPhase() != CatDayPhase.NIGHT &&
+                        CatPersonalityMemory.shouldInviteForPlay(this@PetOverlayService)
 
-                behavior = if (canOfferPlay) CatBehavior.INVITE else CatBehaviorBrain.choose(state)
-                behaviorUntil = now + Random.nextLong(behavior.minDurationMs, behavior.maxDurationMs)
-                if (behavior == CatBehavior.INVITE) {
-                    CatPersonalityMemory.recordPlayInvite(this@PetOverlayService)
-                    view.mood = CatMood.CURIOUS
+                    behavior = if (canOfferPlay) CatBehavior.INVITE else CatBehaviorBrain.choose(state)
+                    behaviorUntil = now + Random.nextLong(behavior.minDurationMs, behavior.maxDurationMs)
+                    if (behavior == CatBehavior.INVITE) {
+                        CatPersonalityMemory.recordPlayInvite(this@PetOverlayService)
+                    }
                 }
                 if (behavior.moves) chooseMovementTarget() else {
                     targetX = x
@@ -152,12 +169,21 @@ class PetOverlayService : Service() {
                 PetState.setBehavior(this@PetOverlayService, behavior)
             }
 
-            if (behavior != CatBehavior.INVITE) view.mood = state.mood
+            if (behavior == CatBehavior.INVITE) {
+                view.mood = CatMood.CURIOUS
+            } else if (behaviorMoodOverride != null && now < behaviorMoodOverrideUntil) {
+                view.mood = behaviorMoodOverride!!
+            } else {
+                behaviorMoodOverride = null
+                behaviorMoodOverrideUntil = 0L
+                view.mood = state.mood
+            }
             view.behavior = behavior
             view.personality = state.personality
             view.isSleeping = state.sleeping
             view.microPose = microBehaviorEngine.update(
-                now, view.mood, behavior, state.personality, state.sleeping
+                now, view.mood, behavior, state.personality, state.sleeping,
+                CatInteractionContextMemory.read(this@PetOverlayService)
             )
 
             if (behavior == CatBehavior.CHASE && !state.sleeping) {
@@ -297,6 +323,8 @@ class PetOverlayService : Service() {
                 showPointerAttention(normalizedX, normalizedY)
             }
             onTouchZone = { zone ->
+                behaviorMoodOverride = null
+                behaviorMoodOverrideUntil = 0L
                 if (hideSeekActive) finishHideSeek()
                 if (behavior == CatBehavior.CHASE && zone != CatTouchZone.PAW) hideChaseDot()
                 animateReaction(zone)
@@ -414,6 +442,8 @@ class PetOverlayService : Service() {
     }
 
     private fun startChaseGame() {
+        behaviorMoodOverride = null
+        behaviorMoodOverrideUntil = 0L
         if (hideSeekActive) finishHideSeek()
         val state = PetState.snapshot(this)
         if (state.sleeping) return

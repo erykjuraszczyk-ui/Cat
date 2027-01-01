@@ -23,7 +23,17 @@ import kotlin.random.Random
 enum class CatTouchZone { HEAD, FOREHEAD, EAR_LEFT, EAR_RIGHT, CHEEK_LEFT, CHEEK_RIGHT, NOSE, BODY, BACK, BELLY, PAW, TAIL }
 
 class CyberCatView(context: Context) : View(context) {
+    private var previousMoodForTransition: CatMood = CatMood.CALM
+    private var moodTransitionStartedAt: Long = SystemClock.uptimeMillis()
     var mood: CatMood = CatMood.CALM
+        set(value) {
+            if (field != value) {
+                previousMoodForTransition = field
+                field = value
+                moodTransitionStartedAt = SystemClock.uptimeMillis()
+                invalidate()
+            }
+        }
     var behavior: CatBehavior = CatBehavior.IDLE
     var microPose: CatMicroPose = CatMicroPose()
     var motionProfile: CatMotionProfile = CatMotionProfile.from(CatPersonality())
@@ -447,6 +457,10 @@ class CyberCatView(context: Context) : View(context) {
 
     private fun drawHead(canvas: Canvas, time: Double, blinking: Boolean) {
         val motion = motionProfile
+        val nudge = if (microPose.action == CatMicroAction.FAMILIAR_NUDGE) {
+            microPose.intensity(SystemClock.uptimeMillis())
+        } else 0f
+        canvas.scale(1f + 0.018f * nudge, 1f + 0.012f * nudge, 90f, 112f)
         val curiosityTilt = if (mood == CatMood.CURIOUS || behavior == CatBehavior.OBSERVE ||
             behavior == CatBehavior.LOOK_AROUND) {
             (4f * sin(time * 1.4).toFloat()) * motion.headTilt
@@ -549,46 +563,80 @@ class CyberCatView(context: Context) : View(context) {
         canvas.drawCircle(42f, 105f, 4f, fill(0xFF35E9F8.toInt()))
     }
 
+    private fun eyeOpenness(forMood: CatMood): Float = when (forMood) {
+        CatMood.JOY, CatMood.CALM, CatMood.LOVE, CatMood.SLEEPY -> 0.12f
+        CatMood.SHY, CatMood.EMBARRASSED -> 0.22f
+        CatMood.ANGRY, CatMood.DETERMINED, CatMood.BORED -> 0.58f
+        else -> 1f
+    }
+
+    private fun mouthCurve(forMood: CatMood): Float = when (forMood) {
+        CatMood.ANGRY -> -3.5f
+        CatMood.SAD, CatMood.FEAR -> 2.5f
+        CatMood.JOY, CatMood.EXCITED, CatMood.AMAZED, CatMood.LOVE, CatMood.PROUD -> 12f
+        CatMood.SHY, CatMood.EMBARRASSED -> 4f
+        else -> 6f
+    }
+
     private fun drawVectorFace(canvas: Canvas, time: Double, blinking: Boolean) {
-        val closed = mood in setOf(CatMood.JOY, CatMood.CALM, CatMood.LOVE, CatMood.SLEEPY, CatMood.SHY)
-        val narrow = mood in setOf(CatMood.ANGRY, CatMood.DETERMINED, CatMood.BORED)
-        val slowBlink = microPose.action == CatMicroAction.SLOW_BLINK &&
-            microPose.progress(SystemClock.uptimeMillis()) in 0.18f..0.82f
-        val blink = blinking || slowBlink
-        val gazeOffset = pointerGazeOffset(SystemClock.uptimeMillis())
+        val now = SystemClock.uptimeMillis()
+        val transition = ((now - moodTransitionStartedAt) / 560f).coerceIn(0f, 1f)
+        val eased = transition * transition * (3f - 2f * transition)
+        val previousOpen = eyeOpenness(previousMoodForTransition)
+        val targetOpen = eyeOpenness(mood)
+        val open = if (blinking || microPose.action == CatMicroAction.SLOW_BLINK &&
+            microPose.progress(now) in 0.18f..0.82f
+        ) 0.035f else previousOpen + (targetOpen - previousOpen) * eased
+        val h = 2f + 23f * open
+        val gazeOffset = pointerGazeOffset(now)
         val gazeX = gazeOffset.first
         val gazeY = gazeOffset.second
         val amber = 0xFFFFA52E.toInt()
         val pink = 0xFFFF4AD9.toInt()
-        if (closed || blink) {
-            canvas.drawArc(RectF(55f, 65f, 81f, 86f), 190f, 160f, false, stroke(amber, 4f))
-            canvas.drawArc(RectF(99f, 65f, 125f, 86f), 190f, 160f, false, stroke(pink, 4f))
+
+        // Eye aperture eases from the previous mood to the next over roughly half a second.
+        canvas.drawOval(RectF(56f, 63f, 82f, 63f + h), fill(amber))
+        canvas.drawOval(RectF(98f, 63f, 124f, 63f + h), fill(pink))
+        if (open <= 0.24f) {
+            canvas.drawArc(RectF(55f, 65f, 81f, 86f), 190f, 160f, false, stroke(amber, 3.2f))
+            canvas.drawArc(RectF(99f, 65f, 125f, 86f), 190f, 160f, false, stroke(pink, 3.2f))
         } else {
-            val h = if (narrow) 14f else 25f
-            canvas.drawOval(RectF(56f, 63f, 82f, 63f + h), fill(amber))
-            canvas.drawOval(RectF(98f, 63f, 124f, 63f + h), fill(pink))
-            // Pupils follow a finger only while it is touching this cat view.
-            // The short fade returns the gaze to neutral after the finger leaves.
-            canvas.drawOval(RectF(65f + gazeX, 66f + gazeY, 75f + gazeX, 66f + h - 5f + gazeY), fill(0xFF11111B.toInt()))
-            canvas.drawOval(RectF(107f + gazeX, 66f + gazeY, 117f + gazeX, 66f + h - 5f + gazeY), fill(0xFF11111B.toInt()))
+            val pupilHeight = (h - 5f).coerceAtLeast(2f)
+            canvas.drawOval(
+                RectF(65f + gazeX, 66f + gazeY, 75f + gazeX, 66f + pupilHeight + gazeY),
+                fill(0xFF11111B.toInt())
+            )
+            canvas.drawOval(
+                RectF(107f + gazeX, 66f + gazeY, 117f + gazeX, 66f + pupilHeight + gazeY),
+                fill(0xFF11111B.toInt())
+            )
             canvas.drawCircle(69f + gazeX, 68f + gazeY, 3f, fill(0xFFFFFFFF.toInt()))
             canvas.drawCircle(111f + gazeX, 68f + gazeY, 3f, fill(0xFFFFFFFF.toInt()))
         }
-        if (mood == CatMood.ANGRY || mood == CatMood.DETERMINED) {
-            canvas.drawLine(55f, 59f, 82f, 66f, stroke(0xFF12131C.toInt(), 4f))
-            canvas.drawLine(98f, 66f, 125f, 59f, stroke(0xFF12131C.toInt(), 4f))
+
+        val previousBrowAlpha = ((1f - eased) * 230f).toInt().coerceIn(0, 230)
+        val targetBrowAlpha = (eased * 230f).toInt().coerceIn(0, 230)
+        if (previousMoodForTransition == CatMood.ANGRY ||
+            previousMoodForTransition == CatMood.DETERMINED
+        ) {
+            val color = (previousBrowAlpha shl 24) or 0x0012131C
+            canvas.drawLine(55f, 59f, 82f, 66f, stroke(color, 4f))
+            canvas.drawLine(98f, 66f, 125f, 59f, stroke(color, 4f))
         }
+        if (mood == CatMood.ANGRY || mood == CatMood.DETERMINED) {
+            val color = (targetBrowAlpha shl 24) or 0x0012131C
+            canvas.drawLine(55f, 59f, 82f, 66f, stroke(color, 4f))
+            canvas.drawLine(98f, 66f, 125f, 59f, stroke(color, 4f))
+        }
+
         canvas.drawCircle(83f, 93f, 2.2f, fill(0xFF090D16.toInt()))
         canvas.drawCircle(97f, 93f, 2.2f, fill(0xFF090D16.toInt()))
+        val curveFrom = mouthCurve(previousMoodForTransition)
+        val curveTo = mouthCurve(mood)
+        val curve = curveFrom + (curveTo - curveFrom) * eased
         val mouth = Path().apply {
             moveTo(86f, 99f)
-            if (mood == CatMood.ANGRY) {
-                lineTo(90f, 96f); lineTo(94f, 99f)
-            } else if (mood == CatMood.EXCITED || mood == CatMood.JOY || mood == CatMood.AMAZED) {
-                quadTo(90f, 111f, 96f, 99f)
-            } else {
-                quadTo(90f, 105f, 94f, 99f)
-            }
+            quadTo(90f, 99f + curve, 94f, 99f)
         }
         canvas.drawPath(mouth, stroke(0xFFFF9DBB.toInt(), 2.5f))
         if (mood == CatMood.SAD || mood == CatMood.FEAR) {
@@ -596,7 +644,7 @@ class CyberCatView(context: Context) : View(context) {
         }
     }
 
-    private fun drawVectorMoodAccent(canvas: Canvas) {
+        private fun drawVectorMoodAccent(canvas: Canvas) {
         when (mood) {
             CatMood.LOVE -> {
                 val heart = Path().apply {
@@ -736,6 +784,11 @@ class CyberCatView(context: Context) : View(context) {
                 val radius = 2.5f + 2.5f * pulse
                 canvas.drawCircle(36f, 42f, radius, fill(0xFFFFD166.toInt()))
                 canvas.drawCircle(145f, 36f, radius * 0.8f, stroke(0xFF35E9F8.toInt(), 1.6f))
+            }
+            CatMicroAction.FAMILIAR_NUDGE -> {
+                val radius = 2.5f + 4f * pulse
+                canvas.drawCircle(54f, 91f, radius, stroke(0xFFFF4AD9.toInt(), 1.6f))
+                canvas.drawCircle(126f, 91f, radius, stroke(0xFF35E9F8.toInt(), 1.6f))
             }
             CatMicroAction.DREAM_TWITCH -> {
                 canvas.drawCircle(145f, 39f, 2.2f + 2f * pulse, fill(0xFF8C7BFF.toInt()))

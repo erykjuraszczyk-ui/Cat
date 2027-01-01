@@ -15,7 +15,8 @@ enum class CatMicroAction(val title: String, val durationMs: Long) {
     PAW_FLEX("Poruszenie łapką", 900L),
     TAIL_TWITCH("Drgnięcie ogona", 780L),
     DREAM_TWITCH("Drgnięcie we śnie", 520L),
-    HAPPY_SPARK("Radosny błysk", 850L)
+    HAPPY_SPARK("Radosny błysk", 850L),
+    FAMILIAR_NUDGE("Delikatne szturchnięcie głową", 760L)
 }
 
 data class CatMicroPose(
@@ -45,7 +46,8 @@ class CatMicroBehaviorEngine {
         mood: CatMood,
         behavior: CatBehavior,
         personality: CatPersonality,
-        sleeping: Boolean
+        sleeping: Boolean,
+        interactionContext: CatInteractionContext = CatInteractionContext()
     ): CatMicroPose {
         if (activePose.action != CatMicroAction.NONE &&
             now >= activePose.startedAt + activePose.durationMs
@@ -124,6 +126,24 @@ class CatMicroBehaviorEngine {
                     "tail" -> add(CatMicroAction.TAIL_TWITCH, preference + 2)
                     "rest" -> add(CatMicroAction.SLOW_BLINK, preference + 2)
                     "praise" -> add(CatMicroAction.HAPPY_SPARK, preference + 2)
+                }
+            }
+
+            // Repetition becomes familiarity instead of a mechanical copy of the last response.
+            if (interactionContext.repeatStreak >= 3) {
+                when (interactionContext.lastAction) {
+                    "pet", "cheek", "back", "greet" ->
+                        add(CatMicroAction.FAMILIAR_NUDGE,
+                            5 + interactionContext.repeatStreak.coerceAtMost(7))
+                    "play", "tickle", "chase", "hide_seek" -> {
+                        add(CatMicroAction.PAW_FLEX, 4 + interactionContext.repeatStreak)
+                        add(CatMicroAction.HAPPY_SPARK, 3)
+                    }
+                    "boop", "ear", "sniff" -> {
+                        add(CatMicroAction.HEAD_TILT, 4 + interactionContext.repeatStreak)
+                        add(CatMicroAction.NOSE_TWITCH, 3)
+                    }
+                    "tail" -> add(CatMicroAction.TAIL_TWITCH, 4 + interactionContext.repeatStreak)
                 }
             }
         }
