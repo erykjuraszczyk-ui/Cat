@@ -14,6 +14,7 @@ enum class CatBehavior(
     SNEAK("Skrada się", 3_000L, 5_000L, true, 0.018f),
     PLAY("Bawi się", 2_500L, 4_500L, true, 0.060f),
     CHASE("Goni światełko", 8_000L, 12_000L, true, 0.085f),
+    INVITE("Zaprasza do kontaktu", 2_800L, 3_600L, false, 0f),
     SNIFF("Węszy", 3_000L, 5_500L, true, 0.022f),
     OBSERVE("Obserwuje", 2_500L, 5_000L, false, 0f),
     GROOM("Myje futerko", 3_000L, 5_000L, false, 0f),
@@ -77,6 +78,30 @@ object CatBehaviorBrain {
                 add(CatBehavior.IDLE, 4)
             }
         }
+
+        // Local clock gently shifts behavior probabilities without forcing a sleep schedule.
+        when (CatDailyRhythm.currentPhase()) {
+            CatDayPhase.MORNING -> {
+                add(CatBehavior.OBSERVE, 3 + p.curiosity / 20)
+                add(CatBehavior.WANDER, 3 + p.independence / 25)
+            }
+            CatDayPhase.DAY -> {
+                add(CatBehavior.PLAY, 2 + p.playfulness / 25)
+                add(CatBehavior.WANDER, 3)
+            }
+            CatDayPhase.EVENING -> {
+                add(CatBehavior.PURR, 3 + p.trust / 25)
+                add(CatBehavior.GROOM, 2)
+            }
+            CatDayPhase.NIGHT -> {
+                add(CatBehavior.REST, 7)
+                add(CatBehavior.NAP, 4)
+            }
+        }
+
+        // Repeated care gradually shapes which interactions the cat prefers.
+        if (p.playCount >= p.petCount + 3) add(CatBehavior.PLAY, 3 + p.playfulness / 20)
+        if (p.petCount >= p.playCount + 3) add(CatBehavior.PURR, 3 + p.trust / 25)
 
         if (state.energy < 35) {
             for (index in options.indices) {

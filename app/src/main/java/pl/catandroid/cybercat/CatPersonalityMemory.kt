@@ -36,6 +36,7 @@ object CatPersonalityMemory {
     fun record(context: Context, action: String) {
         val current = read(context)
         val edit = prefs(context).edit()
+            .putLong("last_interaction_at", System.currentTimeMillis())
         fun value(key: String, old: Int, delta: Int) {
             edit.putInt(key, (old + delta).coerceIn(0, 100))
         }
@@ -65,7 +66,27 @@ object CatPersonalityMemory {
         edit.apply()
     }
 
+    fun shouldInviteForPlay(context: Context, now: Long = System.currentTimeMillis()): Boolean {
+        val p = prefs(context)
+        if (!p.contains("last_interaction_at")) {
+            // Start the inactivity timer on first launch after this update.
+            p.edit().putLong("last_interaction_at", now).apply()
+            return false
+        }
+        val lastInteraction = p.getLong("last_interaction_at", now)
+        val lastInvite = p.getLong("last_invite_at", 0L)
+        return now - lastInteraction >= INVITE_IDLE_MS &&
+            now - lastInvite >= INVITE_COOLDOWN_MS
+    }
+
+    fun recordPlayInvite(context: Context, now: Long = System.currentTimeMillis()) {
+        prefs(context).edit().putLong("last_invite_at", now).apply()
+    }
+
     fun reset(context: Context) {
         prefs(context).edit().clear().apply()
     }
+
+    private const val INVITE_IDLE_MS = 7L * 60L * 1000L
+    private const val INVITE_COOLDOWN_MS = 25L * 60L * 1000L
 }

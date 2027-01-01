@@ -80,8 +80,18 @@ class PetOverlayService : Service() {
             }
 
             if (now >= behaviorUntil) {
-                behavior = CatBehaviorBrain.choose(state)
+                val canOfferPlay = !state.sleeping &&
+                    state.energy >= MIN_INVITE_ENERGY &&
+                    state.hunger < MAX_INVITE_HUNGER &&
+                    CatDailyRhythm.currentPhase() != CatDayPhase.NIGHT &&
+                    CatPersonalityMemory.shouldInviteForPlay(this@PetOverlayService)
+
+                behavior = if (canOfferPlay) CatBehavior.INVITE else CatBehaviorBrain.choose(state)
                 behaviorUntil = now + Random.nextLong(behavior.minDurationMs, behavior.maxDurationMs)
+                if (behavior == CatBehavior.INVITE) {
+                    CatPersonalityMemory.recordPlayInvite(this@PetOverlayService)
+                    view.mood = CatMood.CURIOUS
+                }
                 if (behavior.moves) chooseMovementTarget() else {
                     targetX = x
                     targetY = y
@@ -89,7 +99,7 @@ class PetOverlayService : Service() {
                 PetState.setBehavior(this@PetOverlayService, behavior)
             }
 
-            view.mood = state.mood
+            if (behavior != CatBehavior.INVITE) view.mood = state.mood
             view.behavior = behavior
             view.isSleeping = state.sleeping
 
@@ -415,6 +425,8 @@ class PetOverlayService : Service() {
         private const val CHASE_DURATION_MS = 11_000L
         private const val DOT_DRIFT_FACTOR = 0.025f
         private const val CHASE_CAT_PACE = 0.075f
+        private const val MIN_INVITE_ENERGY = 35
+        private const val MAX_INVITE_HUNGER = 78
         private const val CHANNEL_ID="cyber_cat_service"
         private const val NOTIFICATION_ID=7001
     }

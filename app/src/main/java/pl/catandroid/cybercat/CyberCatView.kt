@@ -369,10 +369,11 @@ class CyberCatView(context: Context) : View(context) {
         val curiosityTilt = if (mood == CatMood.CURIOUS || behavior == CatBehavior.OBSERVE) {
             4f * sin(time * 1.4).toFloat()
         } else 0f
+        val inviteTilt = if (behavior == CatBehavior.INVITE) 5f * sin(time * 2.2).toFloat() else 0f
         val directionTilt = lookDirection.coerceIn(-1f, 1f) * 2.5f
         val groomTilt = if (behavior == CatBehavior.GROOM) 2f * sin(time * 5.5).toFloat() else 0f
         canvas.save()
-        canvas.rotate(curiosityTilt + directionTilt + groomTilt, 90f, 112f)
+        canvas.rotate(curiosityTilt + inviteTilt + directionTilt + groomTilt, 90f, 112f)
         // The previous head filled almost the entire 180x180 canvas and hid the chest
         // and front paws. Scale only the head layer so the body remains readable.
         canvas.scale(0.82f, 0.82f, 90f, 88f)
@@ -520,6 +521,16 @@ class CyberCatView(context: Context) : View(context) {
                 val pulse = 4f + (sin(time * 12.0) * 2f).toFloat()
                 canvas.drawCircle(148f, 42f, pulse, fill(0xFFFFE58A.toInt()))
                 canvas.drawCircle(148f, 42f, pulse + 4f, stroke(0xFF35E9F8.toInt(), 1.4f))
+            }
+            CatBehavior.INVITE -> {
+                val pulse = 1.5f + (sin(time * 3.2) * 1.5f).toFloat()
+                paint.style = Paint.Style.FILL
+                paint.color = 0xFF35E9F8.toInt()
+                paint.textSize = 12f
+                paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                canvas.drawText("?", 146f, 31f, paint)
+                canvas.drawCircle(136f, 44f, 3f + pulse, stroke(0xFFFF4AD9.toInt(), 1.8f))
+                canvas.drawCircle(151f, 48f, 2f + pulse * 0.5f, fill(0xFFFFD166.toInt()))
             }
             CatBehavior.PURR -> {
                 val pulse = (sin(time * 5.0) * 2.5f).toFloat()
