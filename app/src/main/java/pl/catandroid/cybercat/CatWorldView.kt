@@ -281,6 +281,15 @@ class CatWorldView(context: Context) : View(context) {
         canvas.drawLine(x - 8f, y - 23f + bob, x - 8f, y - 20f + bob, stroke(0xFFFFD166.toInt(), 1.4f))
     }
 
+    fun focusOnSpot(spot: CatWorldSpot?) {
+        if (spot == null || spot.room != room) return
+        if (selectedSpot == spot && targetX == spot.targetX && targetY == spot.targetY) return
+        selectedSpot = spot
+        targetX = spot.targetX
+        targetY = spot.targetY
+        invalidate()
+    }
+
     private fun spotAt(x: Float, y: Float): CatWorldSpot? = when (room) {
         CatWorldRoom.BEDROOM -> when {
             RectF(14f, 140f, 132f, 216f).contains(x, y) -> CatWorldSpot.BED

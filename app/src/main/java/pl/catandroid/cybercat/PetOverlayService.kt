@@ -51,6 +51,7 @@ class PetOverlayService : Service() {
     private var nextHideSeekAt = 0L
     private var revealHideSeekAt = 0L
     private var nextPlaceRecordAt = 0L
+    private var nextWorldVisitAt = 0L
     private var receiverRegistered=false
     private var dashboardReceiverRegistered=false
     private var hasSavedPosition=false
@@ -87,6 +88,12 @@ class PetOverlayService : Service() {
             val now = SystemClock.uptimeMillis()
             val wasSleeping = previousSleepingState
             previousSleepingState = state.sleeping
+
+            if (now >= nextWorldVisitAt && !hideSeekActive && behavior != CatBehavior.CHASE) {
+                val destination = CatWorldAutonomy.chooseNextSpot(state, CatWorldMemory.lastSpot(this@PetOverlayService))
+                CatWorldMemory.recordAutonomousVisit(this@PetOverlayService, destination)
+                nextWorldVisitAt = now + CatWorldAutonomy.nextIntervalMs(state)
+            }
 
             if (hideSeekActive && (state.sleeping || now >= hideSeekUntil)) {
                 finishHideSeek()
@@ -345,6 +352,7 @@ class PetOverlayService : Service() {
             hasSavedPosition = true
             saveOverlayPosition()
             nextWanderAt=SystemClock.uptimeMillis()+1_800L
+            nextWorldVisitAt=SystemClock.uptimeMillis()+Random.nextLong(75_000L, 135_000L)
             nextMoodAt=SystemClock.uptimeMillis()+9_000L
             handler.removeCallbacks(frameLoop); handler.post(frameLoop)
         } catch (_: SecurityException) { stopSelf() }

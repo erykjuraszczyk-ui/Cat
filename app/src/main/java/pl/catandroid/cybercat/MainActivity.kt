@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var profileDetailsText: TextView
     private lateinit var historyText: TextView
     private var pendingStart=false
+    private var lastWorldAutonomySyncAt = 0L
     private val uiHandler=Handler(Looper.getMainLooper())
     private val refreshTask=object:Runnable {
         override fun run() { refreshDashboard(); uiHandler.postDelayed(this,2_500L) }
@@ -140,6 +141,7 @@ class MainActivity : Activity() {
         },marginBottom(8))
         worldView = CatWorldView(this).apply {
             room = CatWorldMemory.lastRoom(this@MainActivity)
+            focusOnSpot(CatWorldMemory.lastSpot(this@MainActivity))
             favoriteSpot = CatWorldMemory.favoriteSpot(this@MainActivity)
             visitCounts = CatWorldMemory.visitCounts(this@MainActivity)
             onRoomSelected = { selectedRoom ->
@@ -347,6 +349,12 @@ class MainActivity : Activity() {
         worldView.isSleeping = s.sleeping
         worldView.favoriteSpot = CatWorldMemory.favoriteSpot(this)
         worldView.visitCounts = CatWorldMemory.visitCounts(this)
+        val autonomousVisitAt = CatWorldMemory.lastAutonomousVisitAt(this)
+        if (autonomousVisitAt > lastWorldAutonomySyncAt) {
+            lastWorldAutonomySyncAt = autonomousVisitAt
+            worldView.room = CatWorldMemory.lastRoom(this)
+            worldView.focusOnSpot(CatWorldMemory.lastSpot(this))
+        }
         worldSummaryText.text = CatWorldMemory.summary(this)
         dialogueText.text = "„" + CatDialogue.message(s) + "”"
         personalityText.text = "Charakter: " + profile.archetype() + " • " + profile.bondTitle()

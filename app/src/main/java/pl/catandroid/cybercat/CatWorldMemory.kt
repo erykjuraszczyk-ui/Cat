@@ -45,6 +45,7 @@ object CatWorldMemory {
         p.edit()
             .putInt(key, p.getInt(key, 0) + 1)
             .putString("last_spot", spot.name)
+            .putString("last_room", spot.room.name)
             .putLong("last_visit_at", System.currentTimeMillis())
             .apply()
     }
@@ -52,7 +53,8 @@ object CatWorldMemory {
     fun visitCounts(context: Context): Map<CatWorldSpot, Int> {
         val p = prefs(context)
         return CatWorldSpot.entries.associateWith { spot ->
-            p.getInt("visits_${spot.name.lowercase()}", 0)
+            p.getInt("visits_${spot.name.lowercase()}", 0) +
+                p.getInt("autonomous_spot_visits_${spot.name.lowercase()}", 0)
         }
     }
 
@@ -75,7 +77,8 @@ object CatWorldMemory {
     fun roomVisitCounts(context: Context): Map<CatWorldRoom, Int> {
         val p = prefs(context)
         return CatWorldRoom.entries.associateWith { room ->
-            p.getInt("room_visits_${room.name.lowercase()}", 0)
+            p.getInt("room_visits_${room.name.lowercase()}", 0) +
+                p.getInt("autonomous_room_visits_${room.name.lowercase()}", 0)
         }
     }
 
@@ -87,6 +90,36 @@ object CatWorldMemory {
 
     fun lastRoom(context: Context): CatWorldRoom =
         CatWorldRoom.fromName(prefs(context).getString("last_room", CatWorldRoom.BEDROOM.name))
+
+    fun lastSpot(context: Context): CatWorldSpot? =
+        CatWorldSpot.entries.firstOrNull {
+            it.name == prefs(context).getString("last_spot", null)
+        }
+
+    fun recordAutonomousVisit(context: Context, spot: CatWorldSpot) {
+        val p = prefs(context)
+        val now = System.currentTimeMillis()
+        val spotKey = "autonomous_spot_visits_${spot.name.lowercase()}"
+        val roomKey = "autonomous_room_visits_${spot.room.name.lowercase()}"
+        p.edit()
+            .putInt(spotKey, p.getInt(spotKey, 0) + 1)
+            .putInt(roomKey, p.getInt(roomKey, 0) + 1)
+            .putString("last_spot", spot.name)
+            .putString("last_room", spot.room.name)
+            .putLong("last_autonomous_visit_at", now)
+            .putString("last_autonomous_spot", spot.name)
+            .apply()
+    }
+
+    fun autonomousVisitCount(context: Context): Int {
+        val p = prefs(context)
+        return CatWorldSpot.entries.sumOf {
+            p.getInt("autonomous_spot_visits_${it.name.lowercase()}", 0)
+        }
+    }
+
+    fun lastAutonomousVisitAt(context: Context): Long =
+        prefs(context).getLong("last_autonomous_visit_at", 0L)
 
     fun totalVisits(context: Context): Int =
         visitCounts(context).values.sum()
@@ -103,6 +136,12 @@ object CatWorldMemory {
             "Ulubiona lokacja: ${it.title.lowercase()}"
         } ?: "Odwiedzone lokacje: 0/3"
         val lastRoom = CatWorldRoom.fromName(p.getString("last_room", null))
-        return "$roomSummary • $roomVisits przejść • $objectSummary • Ostatnio: ${lastRoom.title.lowercase()} • ${totalVisits(context)} interakcji ze światem"
+        val autonomousVisits = autonomousVisitCount(context)
+        val autonomousSummary = if (autonomousVisits > 0) {
+            "Samodzielne wyprawy: $autonomousVisits"
+        } else {
+            "Kotek zaczyna poznawać świat"
+        }
+        return "$roomSummary • $roomVisits odwiedzin • $objectSummary • Ostatnio: ${lastRoom.title.lowercase()} • $autonomousSummary"
     }
 }
