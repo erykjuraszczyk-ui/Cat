@@ -112,7 +112,7 @@ object CatBehaviorBrain {
 
         // Long-term favorites gently bias the chooser; needs and mood still take priority.
         when (p.favoriteAction) {
-            "play", "chase", "tickle" -> add(CatBehavior.PLAY, 3 + p.playfulness / 20)
+            "play", "chase", "tickle", "hide_seek" -> add(CatBehavior.PLAY, 3 + p.playfulness / 20)
             "pet", "cheek", "back" -> add(CatBehavior.PURR, 3 + p.trust / 20)
             "ear", "boop", "tail" -> add(CatBehavior.OBSERVE, 3 + p.curiosity / 20)
             "feed" -> add(CatBehavior.SNIFF, 2)

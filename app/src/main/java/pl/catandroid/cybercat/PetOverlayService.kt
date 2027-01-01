@@ -161,8 +161,7 @@ class PetOverlayService : Service() {
                     CatMood.BORED -> 0.78f
                     else -> 1f
                 }
-                val pace = behavior.speed * moodFactor *
-                    CatMotionProfile.from(state.personality).walkSpeed
+                val pace = behavior.speed * moodFactor * view.motionProfile.walkSpeed
                 if (abs(dx) > dp(1).toFloat()) view.lookDirection = if (dx > 0f) 1f else -1f
                 x += dx * pace
                 y += dy * pace
@@ -175,7 +174,8 @@ class PetOverlayService : Service() {
                 targetY = y
             }
 
-            if (now >= nextMoodAt && !state.sleeping && behavior != CatBehavior.CHASE) {
+            if (now >= nextMoodAt && !state.sleeping &&
+                behavior != CatBehavior.CHASE && behavior != CatBehavior.HIDE_SEEK) {
                 PetState.autonomousMood(this@PetOverlayService)
                 nextMoodAt = now + Random.nextLong(12_000L, 24_000L)
             }
@@ -365,10 +365,12 @@ class PetOverlayService : Service() {
             return
         }
         val now = SystemClock.uptimeMillis()
+        hideChaseDot()
         hideSeekActive = true
         hideSeekHidden = false
         hideSeekUntil = now + HIDE_SEEK_DURATION_MS
         nextHideSeekAt = now + HIDE_SEEK_FIRST_HIDE_MS
+        nextMoodAt = hideSeekUntil + 1_000L
         revealHideSeekAt = 0L
         PetState.act(this, "hide_seek")
         behavior = CatBehavior.HIDE_SEEK
@@ -399,6 +401,7 @@ class PetOverlayService : Service() {
     }
 
     private fun startChaseGame() {
+        if (hideSeekActive) finishHideSeek()
         val state = PetState.snapshot(this)
         if (state.sleeping) return
         val now = SystemClock.uptimeMillis()

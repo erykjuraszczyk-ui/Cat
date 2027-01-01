@@ -29,8 +29,10 @@ class CyberCatView(context: Context) : View(context) {
         private set
     var personality: CatPersonality = CatPersonality()
         set(value) {
-            field = value
-            motionProfile = CatMotionProfile.from(value)
+            if (field != value) {
+                field = value
+                motionProfile = CatMotionProfile.from(value)
+            }
         }
     var isWalking = false
     var isSleeping = false
@@ -132,6 +134,7 @@ class CyberCatView(context: Context) : View(context) {
         val motion = motionProfile
         val gaitSpeed = when (behavior) {
             CatBehavior.PLAY, CatBehavior.BOUNCE -> 13.5
+            CatBehavior.HIDE_SEEK -> 11.5
             CatBehavior.CHASE -> 16.0
             CatBehavior.SNEAK -> 5.0
             CatBehavior.PAW_TAP -> 8.0
@@ -235,6 +238,7 @@ class CyberCatView(context: Context) : View(context) {
             !gaitActive() -> 1.4
             behavior == CatBehavior.PLAY -> 30.0
             behavior == CatBehavior.BOUNCE -> 22.0
+            behavior == CatBehavior.HIDE_SEEK -> 27.0
             behavior == CatBehavior.CHASE -> 35.0
             behavior == CatBehavior.SNEAK -> 10.0
             else -> 22.0
@@ -252,6 +256,7 @@ class CyberCatView(context: Context) : View(context) {
         val liftAmplitude = when {
             behavior == CatBehavior.PLAY -> if (front) 12f else 9f
             behavior == CatBehavior.BOUNCE -> if (front) 10f else 7f
+            behavior == CatBehavior.HIDE_SEEK -> if (front) 12f else 8f
             behavior == CatBehavior.CHASE -> if (front) 16f else 11f
             behavior == CatBehavior.SNEAK -> if (front) 3.5f else 2.5f
             else -> if (front) 8.5f else 6.5f
@@ -606,6 +611,11 @@ class CyberCatView(context: Context) : View(context) {
                 val sparkle = 3f + abs(sin(time * 8.0) * 2f).toFloat()
                 canvas.drawCircle(39f, 43f, sparkle, fill(0xFFFFD166.toInt()))
                 canvas.drawCircle(140f, 35f, sparkle * 0.8f, stroke(0xFF35E9F8.toInt(), 1.5f))
+            }
+            CatBehavior.HIDE_SEEK -> {
+                val wink = 3f + abs(sin(time * 5.0) * 2f).toFloat()
+                canvas.drawCircle(34f, 39f, wink, stroke(0xFFFF4AD9.toInt(), 1.8f))
+                canvas.drawCircle(146f, 44f, wink * 0.75f, fill(0xFF35E9F8.toInt()))
             }
             CatBehavior.STRETCH -> {
                 canvas.drawArc(RectF(29f, 126f, 46f, 144f), 190f, 150f, false, stroke(0xFFFF48D8.toInt(), 2f))
