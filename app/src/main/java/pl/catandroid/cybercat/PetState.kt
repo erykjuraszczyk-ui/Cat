@@ -108,6 +108,21 @@ object PetState {
                 .putInt("happiness", (happiness + 4).coerceAtMost(100))
                 .putString("mood", CatMood.LOVE.name)
                 .putString("behavior", CatBehavior.PURR.name)
+            "greet" -> edit
+                .putInt("affection", (affection + 2).coerceAtMost(100))
+                .putInt("happiness", (happiness + 3).coerceAtMost(100))
+                .putString("mood", CatMood.JOY.name)
+                .putString("behavior", CatBehavior.PURR.name)
+            "praise" -> edit
+                .putInt("affection", (affection + 3).coerceAtMost(100))
+                .putInt("happiness", (happiness + 5).coerceAtMost(100))
+                .putString("mood", CatMood.PROUD.name)
+                .putString("behavior", CatBehavior.PURR.name)
+            "quiet" -> edit
+                .putInt("affection", (affection + 2).coerceAtMost(100))
+                .putInt("happiness", (happiness + 2).coerceAtMost(100))
+                .putString("mood", CatMood.CALM.name)
+                .putString("behavior", CatBehavior.PURR.name)
             "play" -> edit
                 .putInt("hunger", (hunger + 6).coerceAtMost(100))
                 .putInt("energy", (energy - 12).coerceAtLeast(0))
@@ -175,6 +190,7 @@ object PetState {
         }
         edit.apply()
         CatPersonalityMemory.record(context, action)
+        CatRelationshipMemory.recordInteraction(context, action)
     }
 
     fun setMood(context: Context, mood: CatMood) {

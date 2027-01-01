@@ -40,6 +40,9 @@ class MainActivity : Activity() {
     private lateinit var autonomyButton: Button
     private lateinit var profileDetailsText: TextView
     private lateinit var historyText: TextView
+    private lateinit var relationshipSummaryText: TextView
+    private var currentGreeting: String? = null
+    private var greetingExpiresAt = 0L
     private var pendingStart=false
     private var lastWorldAutonomySyncAt = 0L
     private val uiHandler=Handler(Looper.getMainLooper())
@@ -62,6 +65,12 @@ class MainActivity : Activity() {
             pendingStart=false
             if (Settings.canDrawOverlays(this)) startPetService()
             else Toast.makeText(this,"Nakładka nie została włączona.",Toast.LENGTH_LONG).show()
+        }
+        currentGreeting = CatRelationshipMemory.onPresence(this)
+        greetingExpiresAt = if (currentGreeting != null) {
+            System.currentTimeMillis() + GREETING_DISPLAY_MS
+        } else {
+            0L
         }
         refreshDashboard()
         uiHandler.removeCallbacks(refreshTask); uiHandler.post(refreshTask)
@@ -195,6 +204,23 @@ class MainActivity : Activity() {
         })
         column.addView(profileCard,marginBottom(14))
 
+        val relationshipCard = card()
+        relationshipCard.addView(label("WIĘŹ I WSPÓLNE RYTUAŁY",12f,0xFF8A9BB4.toInt()).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        },marginBottom(8))
+        relationshipSummaryText = label(CatRelationshipMemory.summary(this),12f,0xFFD6E0EE.toInt())
+        relationshipCard.addView(relationshipSummaryText,marginBottom(10))
+        relationshipCard.addView(button("☀  PRZYWITAJ KOTKA",0xFF17394A.toInt()) {
+            PetState.act(this, "greet")
+            currentGreeting = "Miau! Nasze powitanie zawsze poprawia mi humor."
+            greetingExpiresAt = System.currentTimeMillis() + GREETING_DISPLAY_MS
+            refreshDashboard()
+        },marginBottom(7))
+        addButtonRow(relationshipCard,
+            "✧  Pochwal" to { PetState.act(this, "praise"); refreshDashboard() },
+            "♡  Spokojna chwila" to { PetState.act(this, "quiet"); refreshDashboard() })
+        column.addView(relationshipCard,marginBottom(14))
+
         column.addView(button("▶  URUCHOM KOTKA",0xFF123D4B.toInt()) { requestOverlayAndStart() },marginBottom(8))
         column.addView(button("■  ZATRZYMAJ KOTKA",0xFF402235.toInt()) {
             stopService(Intent(this,PetOverlayService::class.java))
@@ -246,7 +272,7 @@ class MainActivity : Activity() {
         column.addView(spinner,marginBottom(16))
         val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc, aby wywołać inną reakcję. Kotek potrafi też rozglądać się, stukać łapką i podskakiwać zależnie od temperamentu. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("VERSION 1.8.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 1.9.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -373,7 +399,14 @@ class MainActivity : Activity() {
         } else {
             "Ⅱ AUTONOMIA: WYŁĄCZONA"
         }
-        dialogueText.text = "„" + CatDialogue.message(s) + "”"
+        val greeting = currentGreeting
+        dialogueText.text = if (!greeting.isNullOrBlank() && System.currentTimeMillis() < greetingExpiresAt) {
+            "„$greeting”"
+        } else {
+            currentGreeting = null
+            "„" + CatDialogue.message(s) + "”"
+        }
+        relationshipSummaryText.text = CatRelationshipMemory.summary(this)
         personalityText.text = "Charakter: " + profile.archetype() + " • " + profile.bondTitle()
         profileDetailsText.text =
             "Ciekawość       " + bar(profile.curiosity) + "  " + profile.curiosity + "/100" +
@@ -471,5 +504,8 @@ class MainActivity : Activity() {
         LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin=dp(v) }
     private fun dp(v: Int)=(v*resources.displayMetrics.density).toInt()
 
-    companion object { private const val REQUEST_NOTIFICATIONS=702 }
+    companion object {
+        private const val REQUEST_NOTIFICATIONS = 702
+        private const val GREETING_DISPLAY_MS = 12_000L
+    }
 }

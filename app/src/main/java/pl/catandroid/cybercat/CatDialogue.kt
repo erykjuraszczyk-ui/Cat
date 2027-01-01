@@ -14,6 +14,9 @@ object CatDialogue {
             "feed" -> "Zaglądam do miseczki... tak tylko kontrolnie!"
             "ear", "boop", "tail" -> "Co to za nowość? Muszę to dokładnie zbadać."
             "belly" -> "Czuję się coraz pewniej. Ale brzuszek to delikatna sprawa!"
+            "greet" -> "Lubię nasze małe powitania. Miau!"
+            "praise" -> "Mrr! Miło usłyszeć coś dobrego."
+            "quiet" -> "Spokojna chwila obok Ciebie? To brzmi dobrze."
             else -> when (state.mood) {
                 CatMood.EXCITED, CatMood.JOY -> "Ale mam dziś energię! Zróbmy coś ciekawego."
                 CatMood.CURIOUS, CatMood.SURPRISED, CatMood.AMAZED -> "Mmm? Co tam się dzieje? Już sprawdzam."

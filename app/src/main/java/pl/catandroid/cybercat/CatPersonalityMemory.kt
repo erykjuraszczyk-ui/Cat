@@ -31,6 +31,9 @@ data class CatPersonality(
         "hide_seek" -> "Zabawa w chowanego"
         "rest" -> "Odpoczynek na macie"
         "sniff" -> "Węszenie i poznawanie zapachów"
+        "greet" -> "Powitanie"
+        "praise" -> "Pochwała"
+        "quiet" -> "Spokojna chwila"
         else -> "Poznaje swoje upodobania"
     }
     fun archetype(): String = when {
@@ -74,12 +77,16 @@ object CatPersonalityMemory {
             "chase" to p.getInt("activity_chase", 0),
             "hide_seek" to p.getInt("activity_hide_seek", 0),
             "rest" to p.getInt("activity_rest", 0),
-            "sniff" to p.getInt("activity_sniff", 0)
+            "sniff" to p.getInt("activity_sniff", 0),
+            "greet" to p.getInt("activity_greet", 0),
+            "praise" to p.getInt("activity_praise", 0),
+            "quiet" to p.getInt("activity_quiet", 0)
         )
         val favorite = candidates.filter { it.second > 0 }.maxByOrNull { it.second }
         val legacyTotal = petCount + playCount + feedCount +
-            listOf("tickle", "ear", "cheek", "boop", "back", "belly", "tail")
-                .sumOf { p.getInt("activity_$it", 0) } + p.getInt("activity_sniff", 0)
+            listOf("tickle", "ear", "cheek", "boop", "back", "belly", "tail",
+                "greet", "praise", "quiet")
+                .sumOf { p.getInt("activity_${it}", 0) } + p.getInt("activity_sniff", 0)
         return CatPersonality(
             curiosity = p.getInt("curiosity", 50),
             playfulness = p.getInt("playfulness", 50),
@@ -178,6 +185,19 @@ object CatPersonalityMemory {
             }
             "tail" -> value("curiosity", current.curiosity, 1)
             "rest" -> value("trust", current.trust, 1)
+            "greet" -> {
+                value("trust", current.trust, 2)
+                value("confidence", current.confidence, 1)
+            }
+            "praise" -> {
+                value("trust", current.trust, 1)
+                value("confidence", current.confidence, 3)
+                value("playfulness", current.playfulness, 1)
+            }
+            "quiet" -> {
+                value("trust", current.trust, 3)
+                value("confidence", current.confidence, 1)
+            }
             "sniff" -> {
                 value("curiosity", current.curiosity, 2)
                 value("confidence", current.confidence, 1)
@@ -202,6 +222,9 @@ object CatPersonalityMemory {
             "hide_seek" -> "Zabawa w chowanego"
             "rest" -> "Odpoczynek na macie"
             "sniff" -> "Węszenie kwiatów"
+            "greet" -> "Powitanie kotka"
+            "praise" -> "Pochwała kotka"
+            "quiet" -> "Spokojna wspólna chwila"
             "sleep" -> "Zmiana pory odpoczynku"
             else -> "Interakcja"
         }
