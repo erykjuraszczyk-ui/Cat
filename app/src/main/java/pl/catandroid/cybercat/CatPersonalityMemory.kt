@@ -30,6 +30,7 @@ data class CatPersonality(
         "chase" -> "Pogoń za światełkiem"
         "hide_seek" -> "Zabawa w chowanego"
         "rest" -> "Odpoczynek na macie"
+        "sniff" -> "Węszenie i poznawanie zapachów"
         else -> "Poznaje swoje upodobania"
     }
     fun archetype(): String = when {
@@ -72,12 +73,13 @@ object CatPersonalityMemory {
             "tail" to p.getInt("activity_tail", 0),
             "chase" to p.getInt("activity_chase", 0),
             "hide_seek" to p.getInt("activity_hide_seek", 0),
-            "rest" to p.getInt("activity_rest", 0)
+            "rest" to p.getInt("activity_rest", 0),
+            "sniff" to p.getInt("activity_sniff", 0)
         )
         val favorite = candidates.filter { it.second > 0 }.maxByOrNull { it.second }
         val legacyTotal = petCount + playCount + feedCount +
             listOf("tickle", "ear", "cheek", "boop", "back", "belly", "tail")
-                .sumOf { p.getInt("activity_$it", 0) }
+                .sumOf { p.getInt("activity_$it", 0) } + p.getInt("activity_sniff", 0)
         return CatPersonality(
             curiosity = p.getInt("curiosity", 50),
             playfulness = p.getInt("playfulness", 50),
@@ -176,6 +178,10 @@ object CatPersonalityMemory {
             }
             "tail" -> value("curiosity", current.curiosity, 1)
             "rest" -> value("trust", current.trust, 1)
+            "sniff" -> {
+                value("curiosity", current.curiosity, 2)
+                value("confidence", current.confidence, 1)
+            }
         }
         edit.apply()
     }
@@ -195,6 +201,7 @@ object CatPersonalityMemory {
             "chase" -> "Polowanie na światełko"
             "hide_seek" -> "Zabawa w chowanego"
             "rest" -> "Odpoczynek na macie"
+            "sniff" -> "Węszenie kwiatów"
             "sleep" -> "Zmiana pory odpoczynku"
             else -> "Interakcja"
         }

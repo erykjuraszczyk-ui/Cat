@@ -8,8 +8,8 @@ android {
         applicationId = "pl.catandroid.cybercat"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.6.0"
+        versionCode = 18
+        versionName = "1.7.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

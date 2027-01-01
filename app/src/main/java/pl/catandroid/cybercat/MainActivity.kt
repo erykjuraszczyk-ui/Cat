@@ -139,10 +139,16 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
         },marginBottom(8))
         worldView = CatWorldView(this).apply {
+            room = CatWorldMemory.lastRoom(this@MainActivity)
             favoriteSpot = CatWorldMemory.favoriteSpot(this@MainActivity)
             visitCounts = CatWorldMemory.visitCounts(this@MainActivity)
+            onRoomSelected = { selectedRoom ->
+                CatWorldMemory.recordRoomVisit(this@MainActivity, selectedRoom)
+                worldSummaryText.text = CatWorldMemory.summary(this@MainActivity)
+                Toast.makeText(this@MainActivity, "Nowa lokacja: ${selectedRoom.title}", Toast.LENGTH_SHORT).show()
+            }
             onSpotSelected = { spot -> handleWorldSpot(spot) }
-            contentDescription = "Mały świat Cyber Kotka. Dotknij legowiska, miseczki, zabawki lub maty."
+            contentDescription = "Cyber Cat Universe. Trzy lokacje: sypialnia, pokój zabaw i ogród. W każdej dotknij obiektu, aby wywołać reakcję kotka."
         }
         worldCard.addView(worldView,LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,dp(236)
@@ -150,7 +156,7 @@ class MainActivity : Activity() {
         worldSummaryText = label(CatWorldMemory.summary(this),12f,0xFF9AB0C8.toInt())
         worldCard.addView(worldSummaryText,marginTop(8))
         worldCard.addView(label(
-            "Wybierz przedmiot, a kotek podejdzie do niego. Legowisko usypia lub budzi, miseczka karmi, zabawka zaprasza do zabawy, a mata pomaga odpocząć.",
+            "Przełącz lokację paskiem u góry: Sypialnia, Pokój zabaw lub Ogród. Kotek płynnie przechodzi między scenami. Dotykaj przedmiotów, aby karmić, odpoczywać, bawić się, gonić motyla i poznawać zapachy kwiatów.",
             11f,0xFF71859F.toInt()
         ),marginTop(6))
         column.addView(worldCard,marginBottom(14))
@@ -226,7 +232,7 @@ class MainActivity : Activity() {
         column.addView(spinner,marginBottom(16))
         val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc, aby wywołać inną reakcję. Kotek potrafi też rozglądać się, stukać łapką i podskakiwać zależnie od temperamentu. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("VERSION 1.6.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 1.7.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -279,6 +285,27 @@ class MainActivity : Activity() {
                 }
                 "rest"
             }
+            CatWorldSpot.SCRATCHER -> {
+                if (current.sleeping || current.energy < 20 || current.hunger >= 88) {
+                    Toast.makeText(this,"Kotek potrzebuje najpierw odpoczynku lub posiłku.",Toast.LENGTH_SHORT).show()
+                    return
+                }
+                "play"
+            }
+            CatWorldSpot.BUTTERFLY -> {
+                if (current.sleeping || current.energy < 20 || current.hunger >= 88) {
+                    Toast.makeText(this,"Kotek potrzebuje najpierw odpoczynku lub posiłku.",Toast.LENGTH_SHORT).show()
+                    return
+                }
+                "chase"
+            }
+            CatWorldSpot.FLOWER -> {
+                if (current.sleeping) {
+                    Toast.makeText(this,"Kotek śpi. Obudź go, aby poznawał ogród.",Toast.LENGTH_SHORT).show()
+                    return
+                }
+                "sniff"
+            }
         }
         CatWorldMemory.recordVisit(this, spot)
         PetState.act(this, action)
@@ -291,6 +318,9 @@ class MainActivity : Activity() {
             CatWorldSpot.BOWL -> "Kotek zagląda do miseczki."
             CatWorldSpot.TOY -> "Zabawka uruchomiła kocią energię!"
             CatWorldSpot.MAT -> "Kotek odpoczywa na miękkiej macie."
+            CatWorldSpot.SCRATCHER -> "Drapak! Kotek ostrzy pazurki i się bawi."
+            CatWorldSpot.BUTTERFLY -> "Motyl zaprosił kotka do krótkiej gonitwy!"
+            CatWorldSpot.FLOWER -> "Kotek poznaje zapachy ogrodu."
         }
         Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
     }

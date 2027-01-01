@@ -14,21 +14,26 @@ import kotlin.math.sin
 
 class CatWorldView(context: Context) : View(context) {
     var onSpotSelected: ((CatWorldSpot) -> Unit)? = null
+    var onRoomSelected: ((CatWorldRoom) -> Unit)? = null
+
+    var room: CatWorldRoom = CatWorldRoom.BEDROOM
+        set(value) {
+            if (field == value) return
+            field = value
+            selectedSpot = null
+            targetX = 180f
+            targetY = 155f
+            invalidate()
+        }
+
     var isSleeping: Boolean = false
-        set(value) {
-            field = value
-            invalidate()
-        }
+        set(value) { field = value; invalidate() }
+
     var favoriteSpot: CatWorldSpot? = null
-        set(value) {
-            field = value
-            invalidate()
-        }
+        set(value) { field = value; invalidate() }
+
     var visitCounts: Map<CatWorldSpot, Int> = emptyMap()
-        set(value) {
-            field = value
-            invalidate()
-        }
+        set(value) { field = value; invalidate() }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var catX = 180f
@@ -48,18 +53,14 @@ class CatWorldView(context: Context) : View(context) {
         canvas.save()
         canvas.scale(width / WORLD_WIDTH, height / WORLD_HEIGHT)
         val now = System.currentTimeMillis() / 1000.0
-
-        drawRoom(canvas, now)
-        drawWindow(canvas, now)
-        drawMat(canvas)
-        drawBed(canvas)
-        drawBowl(canvas)
-        drawToy(canvas, now)
-        drawSpotCaption(canvas, CatWorldSpot.MAT, 67f, 150f)
-        drawSpotCaption(canvas, CatWorldSpot.BED, 70f, 215f)
-        drawSpotCaption(canvas, CatWorldSpot.TOY, 183f, 165f)
-        drawSpotCaption(canvas, CatWorldSpot.BOWL, 285f, 215f)
-
+        drawBackdrop(canvas, now)
+        drawNavigation(canvas)
+        when (room) {
+            CatWorldRoom.BEDROOM -> drawBedroom(canvas, now)
+            CatWorldRoom.PLAYROOM -> drawPlayroom(canvas, now)
+            CatWorldRoom.GARDEN -> drawGarden(canvas, now)
+        }
+        drawRoomCaptions(canvas)
         val dx = targetX - catX
         val dy = targetY - catY
         val moving = abs(dx) + abs(dy) > 1.8f
@@ -75,7 +76,7 @@ class CatWorldView(context: Context) : View(context) {
         canvas.restore()
     }
 
-    private fun drawRoom(canvas: Canvas, time: Double) {
+    private fun drawBackdrop(canvas: Canvas, time: Double) {
         paint.shader = LinearGradient(
             0f, 0f, 0f, WORLD_HEIGHT,
             intArrayOf(0xFF101A2D.toInt(), 0xFF182A42.toInt(), 0xFF24334A.toInt()),
@@ -83,11 +84,7 @@ class CatWorldView(context: Context) : View(context) {
         )
         canvas.drawRect(0f, 0f, WORLD_WIDTH, WORLD_HEIGHT, paint)
         paint.shader = null
-
-        // Soft neon ceiling strips and wall panels.
         canvas.drawRoundRect(RectF(12f, 9f, 348f, 13f), 2f, 2f, fill(0x5535E9F8))
-        canvas.drawRoundRect(RectF(15f, 18f, 18f, 157f), 2f, 2f, fill(0x5535E9F8))
-        canvas.drawRoundRect(RectF(342f, 18f, 345f, 157f), 2f, 2f, fill(0x55FF4AD9))
         canvas.drawRect(0f, 176f, WORLD_WIDTH, WORLD_HEIGHT, fill(0xFF111827.toInt()))
         canvas.drawLine(0f, 176f, WORLD_WIDTH, 176f, stroke(0xFF3B5875.toInt(), 2f))
         for (i in 0..7) {
@@ -98,95 +95,154 @@ class CatWorldView(context: Context) : View(context) {
             val pulse = (sin(time * 1.3 + i) * 0.5 + 0.5).toFloat()
             canvas.drawCircle(155f + i * 14f, 28f, 1.2f + pulse, fill(0x8835E9F8.toInt()))
         }
-        canvas.drawText("CYBER CAT WORLD", 18f, 31f, textPaint(0xFFB5D9EA.toInt(), 9f, true))
-        canvas.drawText("HOME / 01", 286f, 31f, textPaint(0xFF8A9BB4.toInt(), 8f, false))
+        canvas.drawText("CYBER CAT WORLD", 18f, 28f, textPaint(0xFFB5D9EA.toInt(), 9f, true))
+        canvas.drawText("EXPLORE / 1.7", 278f, 28f, textPaint(0xFF8A9BB4.toInt(), 8f, false))
     }
 
-    private fun drawWindow(canvas: Canvas, time: Double) {
-        canvas.drawRoundRect(RectF(28f, 42f, 124f, 107f), 10f, 10f, fill(0xFF243B58.toInt()))
-        canvas.drawRoundRect(RectF(32f, 46f, 120f, 103f), 7f, 7f, fill(0xFF10253C.toInt()))
-        canvas.drawLine(76f, 46f, 76f, 103f, stroke(0xFF54718D.toInt(), 2f))
-        canvas.drawLine(32f, 75f, 120f, 75f, stroke(0xFF54718D.toInt(), 2f))
+    private fun drawNavigation(canvas: Canvas) {
+        val tabs = listOf(
+            Triple(CatWorldRoom.BEDROOM, 15f, 119f),
+            Triple(CatWorldRoom.PLAYROOM, 128f, 232f),
+            Triple(CatWorldRoom.GARDEN, 241f, 345f)
+        )
+        tabs.forEach { (entry, left, right) ->
+            val selected = room == entry
+            canvas.drawRoundRect(
+                RectF(left, 37f, right, 64f), 9f, 9f,
+                fill(if (selected) 0xFF24445C.toInt() else 0xFF18283D.toInt())
+            )
+            canvas.drawRoundRect(
+                RectF(left, 37f, right, 64f), 9f, 9f,
+                stroke(if (selected) 0xFF35E9F8.toInt() else 0xFF40536D.toInt(), 1.3f)
+            )
+            val label = entry.shortTitle
+            val labelPaint = textPaint(
+                if (selected) 0xFF9CEFFF.toInt() else 0xFF9AAEC5.toInt(), 8.5f, true
+            )
+            canvas.drawText(label, (left + right) / 2f - labelPaint.measureText(label) / 2f, 54f, labelPaint)
+        }
+    }
+
+    private fun drawBedroom(canvas: Canvas, time: Double) {
+        canvas.drawRoundRect(RectF(24f, 76f, 119f, 126f), 9f, 9f, fill(0xFF243B58.toInt()))
+        canvas.drawRoundRect(RectF(28f, 80f, 115f, 122f), 7f, 7f, fill(0xFF10253C.toInt()))
+        canvas.drawLine(72f, 80f, 72f, 122f, stroke(0xFF54718D.toInt(), 2f))
+        canvas.drawLine(28f, 101f, 115f, 101f, stroke(0xFF54718D.toInt(), 2f))
         for (i in 0..4) {
             val pulse = (sin(time * 1.7 + i * 1.6) * 0.5 + 0.5).toFloat()
-            canvas.drawCircle(42f + i * 17f, 56f + (i % 2) * 22f, 1.3f + pulse, fill(0xFF9CEFFF.toInt()))
+            canvas.drawCircle(39f + i * 16f, 89f + (i % 2) * 20f, 1.2f + pulse, fill(0xFF9CEFFF.toInt()))
         }
-        canvas.drawRoundRect(RectF(22f, 105f, 130f, 111f), 3f, 3f, fill(0xFF425A73.toInt()))
-    }
-
-    private fun drawMat(canvas: Canvas) {
-        val rect = RectF(27f, 116f, 120f, 147f)
-        val selected = selectedSpot == CatWorldSpot.MAT
-        canvas.drawRoundRect(RectF(23f, 121f, 124f, 150f), 13f, 13f, fill(0xFF101827.toInt()))
-        canvas.drawRoundRect(rect, 12f, 12f, fill(0xFF374D6B.toInt()))
-        canvas.drawRoundRect(rect, 12f, 12f, stroke(if (selected) 0xFFFF4AD9.toInt() else 0xFF7189A8.toInt(), 2f))
+        canvas.drawRoundRect(RectF(20f, 145f, 126f, 206f), 17f, 17f, fill(0xFF34445C.toInt()))
+        canvas.drawRoundRect(RectF(26f, 150f, 120f, 201f), 14f, 14f, fill(0xFF526783.toInt()))
+        canvas.drawRoundRect(RectF(35f, 153f, 76f, 176f), 8f, 8f, fill(0xFFB7C7DA.toInt()))
+        drawSpotOutline(canvas, CatWorldSpot.BED, RectF(20f, 145f, 126f, 206f))
+        canvas.drawRoundRect(RectF(139f, 128f, 238f, 159f), 13f, 13f, fill(0xFF374D6B.toInt()))
+        canvas.drawRoundRect(RectF(139f, 128f, 238f, 159f), 13f, 13f, stroke(0xFF7189A8.toInt(), 1.5f))
         for (i in 0..4) {
-            canvas.drawLine(39f + i * 17f, 123f, 32f + i * 17f, 140f, stroke(0x5535E9F8, 1.2f))
+            canvas.drawLine(151f + i * 17f, 132f, 145f + i * 17f, 153f, stroke(0x5535E9F8, 1.2f))
         }
-        if (selected) drawSelectionGlow(canvas, 74f, 132f, 43f)
-    }
-
-    private fun drawBed(canvas: Canvas) {
-        val selected = selectedSpot == CatWorldSpot.BED
-        canvas.drawOval(RectF(24f, 183f, 126f, 208f), fill(0x55000000))
-        val bed = RectF(26f, 156f, 123f, 202f)
-        canvas.drawRoundRect(bed, 17f, 17f, fill(0xFF34445C.toInt()))
-        canvas.drawRoundRect(RectF(31f, 161f, 118f, 197f), 14f, 14f, fill(0xFF526783.toInt()))
-        canvas.drawRoundRect(RectF(38f, 164f, 78f, 184f), 8f, 8f, fill(0xFFB7C7DA.toInt()))
-        canvas.drawRoundRect(bed, 17f, 17f, stroke(if (selected) 0xFF35E9F8.toInt() else 0xFF8296B0.toInt(), 2f))
-        canvas.drawCircle(106f, 174f, 3f, fill(0xFFFF4AD9.toInt()))
-        if (selected) drawSelectionGlow(canvas, 76f, 178f, 43f)
+        drawSpotOutline(canvas, CatWorldSpot.MAT, RectF(139f, 128f, 238f, 159f))
+        drawBowl(canvas)
     }
 
     private fun drawBowl(canvas: Canvas) {
-        val selected = selectedSpot == CatWorldSpot.BOWL
-        canvas.drawOval(RectF(241f, 185f, 332f, 207f), fill(0x55000000))
         val bowl = Path().apply {
-            moveTo(248f, 169f)
-            lineTo(325f, 169f)
-            lineTo(313f, 198f)
-            quadTo(286f, 211f, 260f, 198f)
+            moveTo(255f, 153f)
+            lineTo(333f, 153f)
+            lineTo(321f, 183f)
+            quadTo(294f, 195f, 267f, 183f)
             close()
         }
         canvas.drawPath(bowl, fill(0xFF465B76.toInt()))
-        canvas.drawPath(bowl, stroke(if (selected) 0xFF35E9F8.toInt() else 0xFF90A5BE.toInt(), 2f))
-        canvas.drawOval(RectF(248f, 164f, 325f, 177f), fill(0xFF192A3F.toInt()))
-        canvas.drawOval(RectF(261f, 167f, 312f, 175f), fill(0xFFFFD166.toInt()))
-        canvas.drawCircle(286f, 171f, 3f, fill(0xFFFFF1B8.toInt()))
-        if (selected) drawSelectionGlow(canvas, 285f, 184f, 43f)
+        canvas.drawPath(bowl, stroke(0xFF90A5BE.toInt(), 2f))
+        canvas.drawOval(RectF(255f, 148f, 333f, 160f), fill(0xFF192A3F.toInt()))
+        canvas.drawOval(RectF(267f, 151f, 320f, 158f), fill(0xFFFFD166.toInt()))
+        drawSpotOutline(canvas, CatWorldSpot.BOWL, RectF(251f, 145f, 337f, 194f))
     }
 
-    private fun drawToy(canvas: Canvas, time: Double) {
-        val selected = selectedSpot == CatWorldSpot.TOY
+    private fun drawPlayroom(canvas: Canvas, time: Double) {
+        canvas.drawRoundRect(RectF(24f, 80f, 119f, 154f), 20f, 20f, fill(0xFF243B58.toInt()))
+        canvas.drawRoundRect(RectF(33f, 89f, 110f, 153f), 18f, 18f, fill(0xFF101A2D.toInt()))
+        canvas.drawRoundRect(RectF(42f, 99f, 101f, 153f), 15f, 15f, stroke(0xFF35E9F8.toInt(), 2f))
+        canvas.drawRoundRect(RectF(248f, 82f, 330f, 161f), 12f, 12f, fill(0xFF283D56.toInt()))
+        canvas.drawRoundRect(RectF(257f, 91f, 321f, 153f), 9f, 9f, stroke(0xFFFF4AD9.toInt(), 2f))
+        canvas.drawLine(289f, 93f, 289f, 151f, stroke(0xFF9AAEC5.toInt(), 4f))
+        canvas.drawLine(263f, 108f, 315f, 108f, stroke(0xFF9AAEC5.toInt(), 4f))
+        canvas.drawLine(263f, 136f, 315f, 136f, stroke(0xFF9AAEC5.toInt(), 4f))
+        drawSpotOutline(canvas, CatWorldSpot.SCRATCHER, RectF(248f, 82f, 330f, 161f))
         val pulse = (sin(time * 4.0) * 0.5 + 0.5).toFloat()
-        canvas.drawCircle(181f, 124f, 21f + pulse * 2f, fill(0x2235E9F8.toInt()))
-        canvas.drawCircle(181f, 124f, 16f, fill(0xFF263B59.toInt()))
-        canvas.drawCircle(181f, 124f, 16f, stroke(if (selected) 0xFFFF4AD9.toInt() else 0xFF8CA4C1.toInt(), 2f))
-        canvas.drawArc(RectF(169f, 112f, 193f, 136f), 35f, 245f, false, stroke(0xFF35E9F8.toInt(), 2f))
-        canvas.drawCircle(176f, 119f, 3f, fill(0xFFFFD166.toInt()))
-        if (selected) drawSelectionGlow(canvas, 181f, 124f, 36f)
+        canvas.drawCircle(174f, 126f, 22f + pulse * 2f, fill(0x2235E9F8.toInt()))
+        canvas.drawCircle(174f, 126f, 16f, fill(0xFF263B59.toInt()))
+        canvas.drawCircle(174f, 126f, 16f, stroke(0xFF8CA4C1.toInt(), 2f))
+        canvas.drawArc(RectF(162f, 114f, 186f, 138f), 35f, 245f, false, stroke(0xFF35E9F8.toInt(), 2f))
+        canvas.drawCircle(169f, 121f, 3f, fill(0xFFFFD166.toInt()))
+        drawSpotOutline(canvas, CatWorldSpot.TOY, RectF(148f, 100f, 202f, 153f))
     }
 
-    private fun drawSelectionGlow(canvas: Canvas, x: Float, y: Float, radius: Float) {
-        canvas.drawCircle(x, y, radius, stroke(0x5535E9F8, 2.2f))
-        canvas.drawCircle(x, y, 4f, fill(0xAA35E9F8.toInt()))
-    }
-
-    private fun drawSpotCaption(canvas: Canvas, spot: CatWorldSpot, x: Float, y: Float) {
-        val count = visitCounts[spot] ?: 0
-        val color = when {
-            favoriteSpot == spot -> 0xFF65F0FF.toInt()
-            selectedSpot == spot -> 0xFFFFB8ED.toInt()
-            else -> 0xFFB3C4D8.toInt()
+    private fun drawGarden(canvas: Canvas, time: Double) {
+        for (i in 0..11) {
+            val pulse = (sin(time * 1.5 + i * 0.9) * 0.5 + 0.5).toFloat()
+            val x = 26f + (i % 6) * 61f
+            val y = 81f + (i / 6) * 37f
+            canvas.drawCircle(x, y, 1.2f + pulse * 1.2f, fill(0xFFB9E8FF.toInt()))
         }
-        val text = if (count > 0) "${spot.title} · $count" else spot.title
-        val labelPaint = textPaint(color, 10f, true)
-        canvas.drawText(text, x - labelPaint.measureText(text) / 2f, y, labelPaint)
+        canvas.drawRoundRect(RectF(20f, 144f, 154f, 170f), 12f, 12f, fill(0xFF244C45.toInt()))
+        canvas.drawRoundRect(RectF(205f, 145f, 341f, 171f), 12f, 12f, fill(0xFF244C45.toInt()))
+        for (i in 0..4) {
+            val x = 34f + i * 23f
+            canvas.drawLine(x, 155f, x - 4f, 130f, stroke(0xFF5ABF91.toInt(), 3f))
+            canvas.drawCircle(x - 6f, 129f, 6f, fill(0xFF54C99A.toInt()))
+            canvas.drawCircle(x + 2f, 133f, 5f, fill(0xFF3D9D7A.toInt()))
+        }
+        for (i in 0..4) {
+            val x = 220f + i * 24f
+            canvas.drawLine(x, 156f, x + 3f, 134f, stroke(0xFF5ABF91.toInt(), 3f))
+            canvas.drawCircle(x, 132f, 6f, fill(0xFFFF8ECF.toInt()))
+            canvas.drawCircle(x + 7f, 137f, 5f, fill(0xFFFFD166.toInt()))
+        }
+        val butterflyX = 98f + sin(time * 2.4).toFloat() * 7f
+        val butterflyY = 104f + sin(time * 3.1).toFloat() * 5f
+        canvas.drawCircle(butterflyX - 7f, butterflyY, 6f, fill(0xFF9CEFFF.toInt()))
+        canvas.drawCircle(butterflyX + 7f, butterflyY, 6f, fill(0xFFFF4AD9.toInt()))
+        canvas.drawLine(butterflyX, butterflyY - 5f, butterflyX, butterflyY + 6f, stroke(0xFFFFD166.toInt(), 2f))
+        drawSpotOutline(canvas, CatWorldSpot.BUTTERFLY, RectF(32f, 75f, 160f, 139f))
+        drawSpotOutline(canvas, CatWorldSpot.FLOWER, RectF(205f, 125f, 342f, 174f))
     }
 
-    private fun drawCat(
-        canvas: Canvas, x: Float, y: Float, time: Double, moving: Boolean, sleeping: Boolean
-    ) {
+    private fun drawRoomCaptions(canvas: Canvas) {
+        val spots = CatWorldSpot.entries.filter { it.room == room }
+        spots.forEach { spot ->
+            val (x, y) = when (spot) {
+                CatWorldSpot.BED -> 72f to 217f
+                CatWorldSpot.MAT -> 188f to 170f
+                CatWorldSpot.BOWL -> 294f to 206f
+                CatWorldSpot.TOY -> 174f to 160f
+                CatWorldSpot.SCRATCHER -> 288f to 176f
+                CatWorldSpot.BUTTERFLY -> 97f to 145f
+                CatWorldSpot.FLOWER -> 274f to 190f
+            }
+            val count = visitCounts[spot] ?: 0
+            val color = when {
+                favoriteSpot == spot -> 0xFF65F0FF.toInt()
+                selectedSpot == spot -> 0xFFFFB8ED.toInt()
+                else -> 0xFFB3C4D8.toInt()
+            }
+            val caption = if (count > 0) "${spot.title} · $count" else spot.title
+            val labelPaint = textPaint(color, 9f, true)
+            canvas.drawText(caption, x - labelPaint.measureText(caption) / 2f, y, labelPaint)
+        }
+    }
+
+    private fun drawSpotOutline(canvas: Canvas, spot: CatWorldSpot, rect: RectF) {
+        if (selectedSpot == spot) {
+            canvas.drawRoundRect(rect, 13f, 13f, stroke(0xFFFF4AD9.toInt(), 2f))
+            canvas.drawCircle(rect.centerX(), rect.centerY(), 4f, fill(0xAA35E9F8.toInt()))
+        } else if (favoriteSpot == spot) {
+            canvas.drawRoundRect(rect, 13f, 13f, stroke(0x6635E9F8, 1.5f))
+        }
+    }
+
+    private fun drawCat(canvas: Canvas, x: Float, y: Float, time: Double, moving: Boolean, sleeping: Boolean) {
         val bob = if (moving) sin(time * 13.0).toFloat() * 2.5f else sin(time * 2.3).toFloat() * 1.2f
         canvas.drawOval(RectF(x - 24f, y - 2f, x + 24f, y + 7f), fill(0x55000000))
         val tail = Path().apply {
@@ -225,12 +281,23 @@ class CatWorldView(context: Context) : View(context) {
         canvas.drawLine(x - 8f, y - 23f + bob, x - 8f, y - 20f + bob, stroke(0xFFFFD166.toInt(), 1.4f))
     }
 
-    private fun spotAt(x: Float, y: Float): CatWorldSpot? = when {
-        RectF(18f, 150f, 132f, 218f).contains(x, y) -> CatWorldSpot.BED
-        RectF(236f, 154f, 342f, 218f).contains(x, y) -> CatWorldSpot.BOWL
-        RectF(145f, 88f, 220f, 161f).contains(x, y) -> CatWorldSpot.TOY
-        RectF(16f, 108f, 132f, 150f).contains(x, y) -> CatWorldSpot.MAT
-        else -> null
+    private fun spotAt(x: Float, y: Float): CatWorldSpot? = when (room) {
+        CatWorldRoom.BEDROOM -> when {
+            RectF(14f, 140f, 132f, 216f).contains(x, y) -> CatWorldSpot.BED
+            RectF(132f, 118f, 245f, 174f).contains(x, y) -> CatWorldSpot.MAT
+            RectF(248f, 140f, 344f, 216f).contains(x, y) -> CatWorldSpot.BOWL
+            else -> null
+        }
+        CatWorldRoom.PLAYROOM -> when {
+            RectF(112f, 91f, 230f, 169f).contains(x, y) -> CatWorldSpot.TOY
+            RectF(242f, 76f, 341f, 180f).contains(x, y) -> CatWorldSpot.SCRATCHER
+            else -> null
+        }
+        CatWorldRoom.GARDEN -> when {
+            RectF(24f, 72f, 167f, 148f).contains(x, y) -> CatWorldSpot.BUTTERFLY
+            RectF(196f, 122f, 348f, 179f).contains(x, y) -> CatWorldSpot.FLOWER
+            else -> null
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -240,6 +307,21 @@ class CatWorldView(context: Context) : View(context) {
                 if (width > 0 && height > 0) {
                     val x = event.x * WORLD_WIDTH / width.toFloat()
                     val y = event.y * WORLD_HEIGHT / height.toFloat()
+                    if (y in 34f..68f) {
+                        val selectedRoom = when (x) {
+                            in 15f..119f -> CatWorldRoom.BEDROOM
+                            in 128f..232f -> CatWorldRoom.PLAYROOM
+                            in 241f..345f -> CatWorldRoom.GARDEN
+                            else -> null
+                        }
+                        if (selectedRoom != null && selectedRoom != room) {
+                            room = selectedRoom
+                            onRoomSelected?.invoke(selectedRoom)
+                            invalidate()
+                            performClick()
+                        }
+                        return true
+                    }
                     val spot = spotAt(x, y)
                     if (spot != null) {
                         selectedSpot = spot
