@@ -25,6 +25,7 @@ enum class CatTouchZone { HEAD, FOREHEAD, EAR_LEFT, EAR_RIGHT, CHEEK_LEFT, CHEEK
 class CyberCatView(context: Context) : View(context) {
     var mood: CatMood = CatMood.CALM
     var behavior: CatBehavior = CatBehavior.IDLE
+    var microPose: CatMicroPose = CatMicroPose()
     var motionProfile: CatMotionProfile = CatMotionProfile.from(CatPersonality())
         private set
     var personality: CatPersonality = CatPersonality()
@@ -218,6 +219,7 @@ class CyberCatView(context: Context) : View(context) {
             drawHead(canvas, t, blinking)
         }
         drawBehaviorAccents(canvas, t)
+        drawMicroAccents(canvas)
         drawTouchReactionAccent(canvas)
         drawPointerAttention(canvas)
         canvas.restore()
@@ -265,7 +267,10 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun drawTail(canvas: Canvas, time: Double) {
-        val tailFlicking = SystemClock.uptimeMillis() < tailFlickUntil
+        val now = SystemClock.uptimeMillis()
+        val microTailFlick = microPose.action == CatMicroAction.TAIL_TWITCH &&
+            now < microPose.startedAt + microPose.durationMs
+        val tailFlicking = now < tailFlickUntil || microTailFlick
         val motion = motionProfile
         val speed = (when {
             tailFlicking -> 8.5
@@ -451,6 +456,9 @@ class CyberCatView(context: Context) : View(context) {
         } else 0f
         val inviteTilt = if (behavior == CatBehavior.INVITE) 5f * sin(time * 2.2).toFloat() else 0f
         val directionTilt = lookDirection.coerceIn(-1f, 1f) * 2.5f
+        val microTilt = if (microPose.action == CatMicroAction.HEAD_TILT) {
+            8f * microPose.intensity(SystemClock.uptimeMillis())
+        } else 0f
         val groomTilt = if (behavior == CatBehavior.GROOM) 2f * sin(time * 5.5).toFloat() else 0f
         val reactionTilt = if (SystemClock.uptimeMillis() < reactionUntil) {
             val pulse = sin((720L - (reactionUntil - SystemClock.uptimeMillis())).coerceAtLeast(0L) / 720.0 * Math.PI).toFloat()
@@ -463,7 +471,7 @@ class CyberCatView(context: Context) : View(context) {
             }
         } else 0f
         canvas.save()
-        canvas.rotate(curiosityTilt + scanTilt + inviteTilt + directionTilt + groomTilt + reactionTilt, 90f, 112f)
+        canvas.rotate(curiosityTilt + scanTilt + inviteTilt + directionTilt + groomTilt + reactionTilt + microTilt, 90f, 112f)
         // The previous head filled almost the entire 180x180 canvas and hid the chest
         // and front paws. Scale only the head layer so the body remains readable.
         canvas.scale(0.82f, 0.82f, 90f, 88f)
@@ -490,9 +498,14 @@ class CyberCatView(context: Context) : View(context) {
         val motion = motionProfile
         val listeningTwitch = if (behavior == CatBehavior.LOOK_AROUND) sin(time * 7.0) * 4.5f else 0.0
         val earWave = (sin(time * 2.15) * 2.4f * motion.headTilt + listeningTwitch).toFloat()
-        val leftEarTilt = earWave + lookDirection.coerceIn(-1f, 1f) * 2.5f +
+        val microProgress = microPose.progress(SystemClock.uptimeMillis())
+        val microWave = sin(microProgress * Math.PI * 2.0).toFloat() *
+            microPose.intensity(SystemClock.uptimeMillis())
+        val leftEarFlick = if (microPose.action == CatMicroAction.LEFT_EAR_FLICK) 10f * microWave else 0f
+        val rightEarFlick = if (microPose.action == CatMicroAction.RIGHT_EAR_FLICK) 10f * microWave else 0f
+        val leftEarTilt = earWave + leftEarFlick + lookDirection.coerceIn(-1f, 1f) * 2.5f +
             if (mood == CatMood.CURIOUS) -5f else 0f
-        val rightEarTilt = -earWave - lookDirection.coerceIn(-1f, 1f) * 2.5f +
+        val rightEarTilt = -earWave + rightEarFlick - lookDirection.coerceIn(-1f, 1f) * 2.5f +
             if (mood == CatMood.FEAR) 5f else 0f
         val leftEar = Path().apply { moveTo(39f, 61f); lineTo(44f, 3f); lineTo(85f, 44f); close() }
         val rightEar = Path().apply { moveTo(95f, 44f); lineTo(138f, 3f); lineTo(143f, 62f); close() }
@@ -539,7 +552,9 @@ class CyberCatView(context: Context) : View(context) {
     private fun drawVectorFace(canvas: Canvas, time: Double, blinking: Boolean) {
         val closed = mood in setOf(CatMood.JOY, CatMood.CALM, CatMood.LOVE, CatMood.SLEEPY, CatMood.SHY)
         val narrow = mood in setOf(CatMood.ANGRY, CatMood.DETERMINED, CatMood.BORED)
-        val blink = blinking
+        val slowBlink = microPose.action == CatMicroAction.SLOW_BLINK &&
+            microPose.progress(SystemClock.uptimeMillis()) in 0.18f..0.82f
+        val blink = blinking || slowBlink
         val amber = 0xFFFFA52E.toInt()
         val pink = 0xFFFF4AD9.toInt()
         if (closed || blink) {
@@ -688,6 +703,41 @@ class CyberCatView(context: Context) : View(context) {
         paint.strokeJoin = Paint.Join.ROUND
         paint.clearShadowLayer()
         return paint
+    }
+
+    private fun drawMicroAccents(canvas: Canvas) {
+        val pose = microPose
+        val now = SystemClock.uptimeMillis()
+        val pulse = pose.intensity(now)
+        if (pulse <= 0f) return
+        when (pose.action) {
+            CatMicroAction.NOSE_TWITCH -> {
+                canvas.drawCircle(90f, 94f + sin(now / 70.0).toFloat() * 1.8f * pulse,
+                    2.6f, fill(0xFFFF9DBB.toInt()))
+            }
+            CatMicroAction.WHISKER_TWITCH -> {
+                val twitch = 2.5f * pulse
+                canvas.drawLine(48f, 98f - twitch, 34f, 94f + twitch,
+                    stroke(0xFFB7C7DA.toInt(), 1.5f))
+                canvas.drawLine(132f, 98f + twitch, 146f, 94f - twitch,
+                    stroke(0xFFB7C7DA.toInt(), 1.5f))
+            }
+            CatMicroAction.PAW_FLEX -> {
+                val glow = 3f + 3f * pulse
+                canvas.drawCircle(75f, 162f, glow, stroke(0xFF35E9F8.toInt(), 1.7f))
+                canvas.drawCircle(105f, 162f, glow * 0.8f, stroke(0xFFFF4AD9.toInt(), 1.5f))
+            }
+            CatMicroAction.HAPPY_SPARK -> {
+                val radius = 2.5f + 2.5f * pulse
+                canvas.drawCircle(36f, 42f, radius, fill(0xFFFFD166.toInt()))
+                canvas.drawCircle(145f, 36f, radius * 0.8f, stroke(0xFF35E9F8.toInt(), 1.6f))
+            }
+            CatMicroAction.DREAM_TWITCH -> {
+                canvas.drawCircle(145f, 39f, 2.2f + 2f * pulse, fill(0xFF8C7BFF.toInt()))
+                canvas.drawCircle(154f, 29f, 1.6f + pulse, fill(0xFF35E9F8.toInt()))
+            }
+            else -> Unit
+        }
     }
 
     private fun drawTouchReactionAccent(canvas: Canvas) {

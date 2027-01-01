@@ -45,6 +45,7 @@ class PetOverlayService : Service() {
     private var dotOverlayUnavailable = false
     private var chaseUntil = 0L
     private var behavior=CatBehavior.IDLE
+    private val microBehaviorEngine = CatMicroBehaviorEngine()
     private var hideSeekActive = false
     private var hideSeekHidden = false
     private var hideSeekUntil = 0L
@@ -155,6 +156,9 @@ class PetOverlayService : Service() {
             view.behavior = behavior
             view.personality = state.personality
             view.isSleeping = state.sleeping
+            view.microPose = microBehaviorEngine.update(
+                now, view.mood, behavior, state.personality, state.sleeping
+            )
 
             if (behavior == CatBehavior.CHASE && !state.sleeping) {
                 updateChaseGame(view)
