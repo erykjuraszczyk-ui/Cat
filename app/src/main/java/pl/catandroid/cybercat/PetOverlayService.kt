@@ -46,6 +46,8 @@ class PetOverlayService : Service() {
     private var chaseUntil = 0L
     private var behavior=CatBehavior.IDLE
     private val microBehaviorEngine = CatMicroBehaviorEngine()
+    private var bondLevelCache = 1
+    private var bondLevelCheckedAt = 0L
     private var behaviorMoodOverride: CatMood? = null
     private var behaviorMoodOverrideUntil = 0L
     private var hideSeekActive = false
@@ -100,6 +102,9 @@ class PetOverlayService : Service() {
                 now >= nextWorldVisitAt && !hideSeekActive && behavior != CatBehavior.CHASE) {
                 val destination = CatWorldAutonomy.chooseNextSpot(state, CatWorldMemory.lastSpot(this@PetOverlayService))
                 CatWorldMemory.recordAutonomousVisit(this@PetOverlayService, destination)
+                CatBondMemory.addDiaryEntry(
+                    this@PetOverlayService, "trip", destination.title
+                )
                 nextWorldVisitAt = now + CatWorldAutonomy.nextIntervalMs(state)
             }
 
@@ -143,6 +148,9 @@ class PetOverlayService : Service() {
                     this@PetOverlayService, state, System.currentTimeMillis()
                 )
                 if (ritual != null) {
+                    CatBondMemory.addDiaryEntry(
+                        this@PetOverlayService, "ritual", ritual.title
+                    )
                     behavior = ritual.behavior
                     behaviorUntil = now + ritual.durationMs
                     behaviorMoodOverride = ritual.mood
@@ -181,9 +189,14 @@ class PetOverlayService : Service() {
             view.behavior = behavior
             view.personality = state.personality
             view.isSleeping = state.sleeping
+            if (now - bondLevelCheckedAt >= 30_000L) {
+                bondLevelCheckedAt = now
+                bondLevelCache = CatBondMemory.levelNumber(this@PetOverlayService)
+            }
             view.microPose = microBehaviorEngine.update(
                 now, view.mood, behavior, state.personality, state.sleeping,
-                CatInteractionContextMemory.read(this@PetOverlayService)
+                CatInteractionContextMemory.read(this@PetOverlayService),
+                bondLevelCache
             )
             CatVoiceEngine.maybeVocalize(
                 this@PetOverlayService, view.mood, behavior, state.sleeping,
