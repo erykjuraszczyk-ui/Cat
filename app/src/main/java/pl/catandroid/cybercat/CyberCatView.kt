@@ -25,7 +25,13 @@ enum class CatTouchZone { HEAD, FOREHEAD, EAR_LEFT, EAR_RIGHT, CHEEK_LEFT, CHEEK
 class CyberCatView(context: Context) : View(context) {
     var mood: CatMood = CatMood.CALM
     var behavior: CatBehavior = CatBehavior.IDLE
+    var motionProfile: CatMotionProfile = CatMotionProfile.from(CatPersonality())
+        private set
     var personality: CatPersonality = CatPersonality()
+        set(value) {
+            field = value
+            motionProfile = CatMotionProfile.from(value)
+        }
     var isWalking = false
     var isSleeping = false
     var lookDirection = 0f
@@ -112,7 +118,7 @@ class CyberCatView(context: Context) : View(context) {
         val hop = if (now < hopUntil) {
             -abs(sin((hopUntil - now) / 620.0 * Math.PI)).toFloat() * 8f
         } else 0f
-        val motion = CatMotionProfile.from(personality)
+        val motion = motionProfile
         val gaitSpeed = when (behavior) {
             CatBehavior.PLAY, CatBehavior.BOUNCE -> 13.5
             CatBehavior.CHASE -> 16.0
@@ -203,31 +209,33 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun gaitSpeed(): Double = when (behavior) {
-        CatBehavior.PLAY -> 13.5
+        CatBehavior.PLAY, CatBehavior.BOUNCE -> 13.5
         CatBehavior.SNEAK -> 5.0
         else -> 9.0
     }
 
     private fun gaitActive(): Boolean =
-        isWalking || behavior == CatBehavior.PLAY || behavior == CatBehavior.CHASE || behavior == CatBehavior.SNEAK
+        isWalking || behavior == CatBehavior.PLAY || behavior == CatBehavior.CHASE ||
+            behavior == CatBehavior.SNEAK || behavior == CatBehavior.BOUNCE
 
     private fun legAngle(time: Double, phase: Double, front: Boolean): Float {
         val amplitude = when {
             !gaitActive() -> 1.4
             behavior == CatBehavior.PLAY -> 30.0
+            behavior == CatBehavior.BOUNCE -> 22.0
             behavior == CatBehavior.CHASE -> 35.0
             behavior == CatBehavior.SNEAK -> 10.0
             else -> 22.0
         }
         val forepawFactor = if (front) 1.0 else 0.88
-        val motion = CatMotionProfile.from(personality)
+        val motion = motionProfile
         return (sin(time * gaitSpeed() * motion.gaitFrequency + phase) *
             amplitude * forepawFactor * motion.strideScale).toFloat()
     }
 
     private fun legLift(time: Double, phase: Double, front: Boolean): Float {
         if (!gaitActive()) return 0f
-        val motion = CatMotionProfile.from(personality)
+        val motion = motionProfile
         val wave = sin(time * gaitSpeed() * motion.gaitFrequency + phase).toFloat()
         val liftAmplitude = when {
             behavior == CatBehavior.PLAY -> if (front) 12f else 9f
@@ -241,7 +249,7 @@ class CyberCatView(context: Context) : View(context) {
 
     private fun drawTail(canvas: Canvas, time: Double) {
         val tailFlicking = SystemClock.uptimeMillis() < tailFlickUntil
-        val motion = CatMotionProfile.from(personality)
+        val motion = motionProfile
         val speed = (when {
             tailFlicking -> 8.5
             mood == CatMood.ANGRY -> 5.8
@@ -416,7 +424,7 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun drawHead(canvas: Canvas, time: Double, blinking: Boolean) {
-        val motion = CatMotionProfile.from(personality)
+        val motion = motionProfile
         val curiosityTilt = if (mood == CatMood.CURIOUS || behavior == CatBehavior.OBSERVE ||
             behavior == CatBehavior.LOOK_AROUND) {
             (4f * sin(time * 1.4).toFloat()) * motion.headTilt
@@ -462,7 +470,7 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun drawVectorHead(canvas: Canvas, time: Double) {
-        val motion = CatMotionProfile.from(personality)
+        val motion = motionProfile
         val listeningTwitch = if (behavior == CatBehavior.LOOK_AROUND) sin(time * 7.0) * 4.5f else 0.0
         val earWave = (sin(time * 2.15) * 2.4f * motion.headTilt + listeningTwitch).toFloat()
         val leftEarTilt = earWave + lookDirection.coerceIn(-1f, 1f) * 2.5f +

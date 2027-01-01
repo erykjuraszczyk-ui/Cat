@@ -391,8 +391,7 @@ class PetOverlayService : Service() {
             chooseChaseDotTarget()
         }
 
-        val personalizedPace = CHASE_CAT_PACE *
-            CatMotionProfile.from(view.personality).walkSpeed
+        val personalizedPace = CHASE_CAT_PACE * view.motionProfile.walkSpeed
         x += dx * personalizedPace
         y += dy * personalizedPace
         if (abs(targetX - x) < 1f) x = targetX
