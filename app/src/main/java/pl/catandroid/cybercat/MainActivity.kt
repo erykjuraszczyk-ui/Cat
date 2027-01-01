@@ -47,6 +47,9 @@ class MainActivity : Activity() {
     private lateinit var profileDetailsText: TextView
     private lateinit var historyText: TextView
     private lateinit var relationshipSummaryText: TextView
+    private lateinit var bondSummaryText: TextView
+    private lateinit var diaryText: TextView
+    private lateinit var careText: TextView
     private var currentGreeting: String? = null
     private var greetingExpiresAt = 0L
     private var pendingStart=false
@@ -72,6 +75,7 @@ class MainActivity : Activity() {
             if (Settings.canDrawOverlays(this)) startPetService()
             else Toast.makeText(this,"Nakładka nie została włączona.",Toast.LENGTH_LONG).show()
         }
+        CatBondMemory.notePanelSession(this)
         currentGreeting = CatRelationshipMemory.onPresence(this)
         greetingExpiresAt = if (currentGreeting != null) {
             System.currentTimeMillis() + GREETING_DISPLAY_MS
@@ -229,6 +233,31 @@ class MainActivity : Activity() {
             "♡  Spokojna chwila" to { PetState.act(this, "quiet"); refreshDashboard() })
         column.addView(relationshipCard,marginBottom(14))
 
+        val bondCard = card()
+        bondCard.addView(label("WIĘŹ I OPIEKA",12f,0xFF8A9BB4.toInt()).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        },marginBottom(8))
+        bondSummaryText = label("",12f,0xFFD6E0EE.toInt())
+        bondCard.addView(bondSummaryText,marginBottom(8))
+        careText = label("",12f,0xFFFFD6F4.toInt())
+        bondCard.addView(careText,marginBottom(8))
+        bondCard.addView(button("☕  Robię przerwę od ekranu",0xFF17394A.toInt()) {
+            CatBondMemory.recordCareBreak(this)
+            Toast.makeText(this,"Dobra decyzja. Kotek poczeka na macie.",Toast.LENGTH_SHORT).show()
+            refreshDashboard()
+        },marginBottom(10))
+        bondCard.addView(label("DZIENNIK KOTKA",12f,0xFF8A9BB4.toInt()).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        },marginBottom(6))
+        diaryText = label("Dziennik jeszcze pusty — wspólne chwile zaczną go wypełniać.",12f,0xFF9AB0C8.toInt())
+        bondCard.addView(diaryText,marginBottom(10))
+        bondCard.addView(button("WYCZYŚĆ DZIENNIK",0xFF263044.toInt()) {
+            CatBondMemory.clearDiary(this)
+            refreshDashboard()
+            Toast.makeText(this,"Dziennik wyczyszczony. Więź zostaje bez zmian.",Toast.LENGTH_SHORT).show()
+        })
+        column.addView(bondCard,marginBottom(14))
+
         val voiceCard = card()
         voiceCard.addView(label("IMIĘ I GŁOS KOTKA",12f,0xFF8A9BB4.toInt()).apply {
             typeface = Typeface.DEFAULT_BOLD
@@ -303,7 +332,7 @@ class MainActivity : Activity() {
         column.addView(spinner,marginBottom(16))
         val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc, aby wywołać inną reakcję. Wzrok podąża za palcem tylko na powierzchni samego kotka, po czym łagodnie wraca do centrum. Ulubione interakcje wpływają na jego spontaniczne mikrozachowania. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("VERSION 2.3.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 2.4.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -452,11 +481,35 @@ class MainActivity : Activity() {
             "Ⅱ AUTONOMIA: WYŁĄCZONA"
         }
         val greeting = currentGreeting
+        val bondState = CatBondMemory.state(this)
+        val bondLine = CatBondLogic.dialogueLine(bondState.level, CatVoiceEngine.catName(this))
         dialogueText.text = if (!greeting.isNullOrBlank() && System.currentTimeMillis() < greetingExpiresAt) {
             "„$greeting”"
         } else {
             currentGreeting = null
-            "„" + CatDialogue.message(s,CatVoiceEngine.catName(this)) + "”"
+            // From bond level 3 the cat sometimes uses its unlocked personal lines.
+            val useBondLine = bondLine != null && bondState.level.number >= 3 &&
+                (System.currentTimeMillis() / 60_000L) % 3L == 0L
+            "„" + (if (useBondLine) bondLine else CatDialogue.message(s,CatVoiceEngine.catName(this))) + "”"
+        }
+        bondSummaryText.text = CatBondMemory.summary(this)
+        val careReminder = CatBondMemory.careReminder(this)
+        careText.text = careReminder
+            ?: "Opieka: po dłuższej sesji panelu kotek delikatnie przypomni o przerwie dla oczu."
+        val diaryEntries = CatBondMemory.diaryEntries(this, 6)
+        diaryText.text = if (diaryEntries.isEmpty()) {
+            "Dziennik jeszcze pusty — wspólne chwile zaczną go wypełniać."
+        } else {
+            diaryEntries.joinToString("\n") { entry ->
+                val minutesAgo = ((System.currentTimeMillis() - entry.timestamp) / 60_000L).coerceAtLeast(0L)
+                val age = when {
+                    minutesAgo < 1L -> "teraz"
+                    minutesAgo < 60L -> "$minutesAgo min temu"
+                    minutesAgo < 1_440L -> "${minutesAgo / 60L} godz. temu"
+                    else -> "${minutesAgo / 1_440L} dni temu"
+                }
+                "• ${entry.text} — $age"
+            }
         }
         relationshipSummaryText.text = CatRelationshipMemory.summary(this)
         dailyRitualText.text = CatDailyRitualMemory.summary(this) + "\n" +

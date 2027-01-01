@@ -192,6 +192,8 @@ object PetState {
         CatPersonalityMemory.record(context, action)
         CatRelationshipMemory.recordInteraction(context, action)
         CatInteractionContextMemory.record(context, action)
+        // 2.4.0: bond points and diary first, so the voice can react to the new level.
+        CatBondMemory.record(context, action)
         CatVoiceEngine.reactToAction(context, action)
     }
 

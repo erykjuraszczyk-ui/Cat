@@ -32,6 +32,8 @@ object CatVoiceEngine {
         QUESTION_MIAU(560.0, 760.0, 410, 0.72),
         SHORT_MIAU(780.0, 560.0, 300, 0.80),
         TRILL(980.0, 690.0, 360, 1.0),
+        // 2.4.0: warmer greeting trill unlocked at bond level 4 (Bliska więź).
+        BOND_TRILL(880.0, 620.0, 620, 1.0),
         PURR(96.0, 92.0, 540, 0.45, true)
     }
 
@@ -72,7 +74,9 @@ object CatVoiceEngine {
         val cue = when (action) {
             "feed" -> Cue.HAPPY_MIAU
             "pet", "cheek", "back", "quiet", "rest" -> Cue.PURR
-            "greet", "praise" -> Cue.SHORT_MIAU
+            "greet", "praise" ->
+                if (CatBondMemory.levelNumber(context) >= 4) Cue.BOND_TRILL
+                else Cue.SHORT_MIAU
             "play", "tickle", "chase", "hide_seek" -> Cue.TRILL
             "ear", "boop", "sniff" -> Cue.QUESTION_MIAU
             "tail", "belly" -> Cue.SOFT_MIAU

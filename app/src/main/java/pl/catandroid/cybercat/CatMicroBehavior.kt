@@ -47,7 +47,8 @@ class CatMicroBehaviorEngine {
         behavior: CatBehavior,
         personality: CatPersonality,
         sleeping: Boolean,
-        interactionContext: CatInteractionContext = CatInteractionContext()
+        interactionContext: CatInteractionContext = CatInteractionContext(),
+        bondLevel: Int = 1
     ): CatMicroPose {
         if (activePose.action != CatMicroAction.NONE &&
             now >= activePose.startedAt + activePose.durationMs
@@ -102,6 +103,16 @@ class CatMicroBehaviorEngine {
             }
             if (behavior == CatBehavior.GROOM || behavior == CatBehavior.OBSERVE) {
                 add(CatMicroAction.HEAD_TILT, 3 + personality.curiosity / 25)
+            }
+
+            // 2.4.0: a stronger bond unlocks trust gestures more often.
+            if (bondLevel >= 3) {
+                add(CatMicroAction.FAMILIAR_NUDGE, 3 + bondLevel)
+                add(CatMicroAction.SLOW_BLINK, 3 + bondLevel)
+            }
+            if (bondLevel >= 5) {
+                add(CatMicroAction.HAPPY_SPARK, 5)
+                add(CatMicroAction.WHISKER_TWITCH, 3)
             }
             if (mood == CatMood.ANGRY) add(CatMicroAction.TAIL_TWITCH, 5)
 
