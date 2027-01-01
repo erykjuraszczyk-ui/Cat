@@ -47,8 +47,7 @@ object CatWorldMemory {
         visitCounts(context).values.sum()
 
     fun summary(context: Context): String {
-        val favorite = favoriteSpot(context) ?: return
-            "Dotknij legowiska, miseczki, zabawki albo maty — kotek pozna swój mały świat."
+        val favorite = favoriteSpot(context) ?: return "Dotknij legowiska, miseczki, zabawki albo maty — kotek pozna swój mały świat."
         val count = visitCounts(context)[favorite] ?: 0
         return "Ulubione miejsce: ${favorite.title.lowercase()} • ${count} wizyt • razem ${totalVisits(context)}"
     }
