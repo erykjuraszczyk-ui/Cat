@@ -2,6 +2,7 @@ package pl.catandroid.cybercat
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -14,11 +15,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -35,6 +38,8 @@ class MainActivity : Activity() {
     private lateinit var personalityText: TextView
     private lateinit var memoryText: TextView
     private lateinit var dailyRitualText: TextView
+    private lateinit var voiceNameText: TextView
+    private lateinit var voiceToggleButton: Button
     private lateinit var placesText: TextView
     private lateinit var worldSummaryText: TextView
     private lateinit var worldView: CatWorldView
@@ -224,6 +229,29 @@ class MainActivity : Activity() {
             "♡  Spokojna chwila" to { PetState.act(this, "quiet"); refreshDashboard() })
         column.addView(relationshipCard,marginBottom(14))
 
+        val voiceCard = card()
+        voiceCard.addView(label("IMIĘ I GŁOS KOTKA",12f,0xFF8A9BB4.toInt()).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        },marginBottom(8))
+        voiceNameText = label("Imię: " + CatVoiceEngine.catName(this),13f,0xFFD6E0EE.toInt())
+        voiceCard.addView(voiceNameText,marginBottom(8))
+        voiceCard.addView(button("Zmień imię",0xFF17394A.toInt()) {
+            showCatNameDialog()
+        },marginBottom(7))
+        voiceCard.addView(button("Zawołaj " + CatVoiceEngine.catName(this),0xFF26314B.toInt()) {
+            val name = CatVoiceEngine.catName(this)
+            PetState.act(this,"greet")
+            currentGreeting = "$name! Już jestem. Miau!"
+            greetingExpiresAt = System.currentTimeMillis() + GREETING_DISPLAY_MS
+            refreshDashboard()
+        },marginBottom(7))
+        voiceToggleButton = button("",0xFF263044.toInt()) {
+            CatVoiceEngine.setMuted(this,!CatVoiceEngine.isMuted(this))
+            refreshDashboard()
+        }
+        voiceCard.addView(voiceToggleButton)
+        column.addView(voiceCard,marginBottom(14))
+
         column.addView(button("▶  URUCHOM KOTKA",0xFF123D4B.toInt()) { requestOverlayAndStart() },marginBottom(8))
         column.addView(button("■  ZATRZYMAJ KOTKA",0xFF402235.toInt()) {
             stopService(Intent(this,PetOverlayService::class.java))
@@ -275,9 +303,30 @@ class MainActivity : Activity() {
         column.addView(spinner,marginBottom(16))
         val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc, aby wywołać inną reakcję. Wzrok podąża za palcem tylko na powierzchni samego kotka, po czym łagodnie wraca do centrum. Ulubione interakcje wpływają na jego spontaniczne mikrozachowania. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("VERSION 2.2.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 2.3.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
+    }
+
+    private fun showCatNameDialog() {
+        val editor = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSingleLine(true)
+            hint = "Np. Pixel, Luna, Mruczek"
+            setText(CatVoiceEngine.catName(this@MainActivity))
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Jak ma nazywać się kotek?")
+            .setMessage("Imię będzie używane w dialogach i przy zawołaniu kotka.")
+            .setView(editor)
+            .setPositiveButton("Zapisz") { _, _ ->
+                val savedName = CatVoiceEngine.setCatName(this,editor.text.toString())
+                Toast.makeText(this,"Nowe imię: $savedName",Toast.LENGTH_SHORT).show()
+                refreshDashboard()
+            }
+            .setNegativeButton("Anuluj",null)
+            .show()
     }
 
     private fun requestOverlayAndStart() {
@@ -407,11 +456,17 @@ class MainActivity : Activity() {
             "„$greeting”"
         } else {
             currentGreeting = null
-            "„" + CatDialogue.message(s) + "”"
+            "„" + CatDialogue.message(s,CatVoiceEngine.catName(this)) + "”"
         }
         relationshipSummaryText.text = CatRelationshipMemory.summary(this)
         dailyRitualText.text = CatDailyRitualMemory.summary(this) + "\n" +
             CatInteractionContextMemory.summary(this)
+        voiceNameText.text = "Imię kotka: " + CatVoiceEngine.catName(this)
+        voiceToggleButton.text = if (CatVoiceEngine.isMuted(this)) {
+            "DŹWIĘKI: WYCISZONE"
+        } else {
+            "DŹWIĘKI: WŁĄCZONE"
+        }
         personalityText.text = "Charakter: " + profile.archetype() + " • " + profile.bondTitle()
         profileDetailsText.text =
             "Ciekawość       " + bar(profile.curiosity) + "  " + profile.curiosity + "/100" +

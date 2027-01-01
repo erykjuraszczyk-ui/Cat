@@ -185,6 +185,10 @@ class PetOverlayService : Service() {
                 now, view.mood, behavior, state.personality, state.sleeping,
                 CatInteractionContextMemory.read(this@PetOverlayService)
             )
+            CatVoiceEngine.maybeVocalize(
+                this@PetOverlayService, view.mood, behavior, state.sleeping,
+                state.hunger, state.energy, now
+            )
 
             if (behavior == CatBehavior.CHASE && !state.sleeping) {
                 updateChaseGame(view)
