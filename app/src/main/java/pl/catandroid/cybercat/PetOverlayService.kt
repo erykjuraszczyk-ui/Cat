@@ -114,6 +114,7 @@ class PetOverlayService : Service() {
 
             if (behavior != CatBehavior.INVITE) view.mood = state.mood
             view.behavior = behavior
+            view.personality = state.personality
             view.isSleeping = state.sleeping
 
             if (behavior == CatBehavior.CHASE && !state.sleeping) {
@@ -129,7 +130,8 @@ class PetOverlayService : Service() {
                     CatMood.BORED -> 0.78f
                     else -> 1f
                 }
-                val pace = behavior.speed * moodFactor
+                val pace = behavior.speed * moodFactor *
+                    CatMotionProfile.from(state.personality).walkSpeed
                 if (abs(dx) > dp(1).toFloat()) view.lookDirection = if (dx > 0f) 1f else -1f
                 x += dx * pace
                 y += dy * pace
@@ -389,8 +391,10 @@ class PetOverlayService : Service() {
             chooseChaseDotTarget()
         }
 
-        x += dx * CHASE_CAT_PACE
-        y += dy * CHASE_CAT_PACE
+        val personalizedPace = CHASE_CAT_PACE *
+            CatMotionProfile.from(view.personality).walkSpeed
+        x += dx * personalizedPace
+        y += dy * personalizedPace
         if (abs(targetX - x) < 1f) x = targetX
         if (abs(targetY - y) < 1f) y = targetY
         updatePosition()

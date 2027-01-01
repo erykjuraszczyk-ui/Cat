@@ -25,6 +25,7 @@ enum class CatTouchZone { HEAD, FOREHEAD, EAR_LEFT, EAR_RIGHT, CHEEK_LEFT, CHEEK
 class CyberCatView(context: Context) : View(context) {
     var mood: CatMood = CatMood.CALM
     var behavior: CatBehavior = CatBehavior.IDLE
+    var personality: CatPersonality = CatPersonality()
     var isWalking = false
     var isSleeping = false
     var lookDirection = 0f
@@ -111,18 +112,21 @@ class CyberCatView(context: Context) : View(context) {
         val hop = if (now < hopUntil) {
             -abs(sin((hopUntil - now) / 620.0 * Math.PI)).toFloat() * 8f
         } else 0f
+        val motion = CatMotionProfile.from(personality)
         val gaitSpeed = when (behavior) {
-            CatBehavior.PLAY -> 13.5
+            CatBehavior.PLAY, CatBehavior.BOUNCE -> 13.5
             CatBehavior.CHASE -> 16.0
             CatBehavior.SNEAK -> 5.0
+            CatBehavior.PAW_TAP -> 8.0
             else -> 9.0
-        }
+        } * motion.gaitFrequency
         val bob = when {
             behavior == CatBehavior.NAP || behavior == CatBehavior.REST ->
                 (sin(t * 1.35) * 0.7).toFloat()
-            behavior == CatBehavior.PLAY -> (sin(t * 9.5) * 4.5).toFloat()
-            isWalking -> (sin(t * gaitSpeed) * 3.2).toFloat()
-            else -> (sin(t * 2.6) * 1.3).toFloat()
+            behavior == CatBehavior.PLAY -> (sin(t * 9.5) * 4.5 * motion.bounceScale).toFloat()
+            behavior == CatBehavior.BOUNCE -> (sin(t * 8.2) * 6.2 * motion.bounceScale).toFloat()
+            isWalking -> (sin(t * gaitSpeed) * 3.2 * motion.idleSway).toFloat()
+            else -> (sin(t * 2.6) * 1.3 * motion.idleSway).toFloat()
         }
 
         canvas.save()
@@ -159,26 +163,31 @@ class CyberCatView(context: Context) : View(context) {
 
             val grooming = behavior == CatBehavior.GROOM
             val groomWave = (sin(t * 6.5) * 7f).toFloat()
+            val pawTapWave = sin(t * 8.0).toFloat()
             val leftAngle = when {
                 curled -> -24f
+                behavior == CatBehavior.PAW_TAP -> -28f + pawTapWave * 8f
                 grooming -> -40f + groomWave
                 behavior == CatBehavior.STRETCH -> -18f
                 else -> legAngle(t, 0.0, true)
             }
             val rightAngle = when {
                 curled -> 24f
+                behavior == CatBehavior.PAW_TAP -> 18f - pawTapWave * 5f
                 grooming -> 34f - groomWave
                 behavior == CatBehavior.STRETCH -> 18f
                 else -> legAngle(t, Math.PI, true)
             }
             val leftLift = when {
                 curled -> 0f
+                behavior == CatBehavior.PAW_TAP -> 5f + maxOf(0f, pawTapWave) * 9f
                 grooming -> 5f + abs(groomWave) * 0.45f
                 behavior == CatBehavior.STRETCH -> 1.5f
                 else -> legLift(t, 0.0, true)
             }
             val rightLift = when {
                 curled -> 0f
+                behavior == CatBehavior.PAW_TAP -> 2f + maxOf(0f, -pawTapWave) * 5f
                 grooming -> 5f + abs(groomWave) * 0.45f
                 behavior == CatBehavior.STRETCH -> 1.5f
                 else -> legLift(t, Math.PI, true)
@@ -211,24 +220,29 @@ class CyberCatView(context: Context) : View(context) {
             else -> 22.0
         }
         val forepawFactor = if (front) 1.0 else 0.88
-        return (sin(time * gaitSpeed() + phase) * amplitude * forepawFactor).toFloat()
+        val motion = CatMotionProfile.from(personality)
+        return (sin(time * gaitSpeed() * motion.gaitFrequency + phase) *
+            amplitude * forepawFactor * motion.strideScale).toFloat()
     }
 
     private fun legLift(time: Double, phase: Double, front: Boolean): Float {
         if (!gaitActive()) return 0f
-        val wave = sin(time * gaitSpeed() + phase).toFloat()
+        val motion = CatMotionProfile.from(personality)
+        val wave = sin(time * gaitSpeed() * motion.gaitFrequency + phase).toFloat()
         val liftAmplitude = when {
             behavior == CatBehavior.PLAY -> if (front) 12f else 9f
+            behavior == CatBehavior.BOUNCE -> if (front) 10f else 7f
             behavior == CatBehavior.CHASE -> if (front) 16f else 11f
             behavior == CatBehavior.SNEAK -> if (front) 3.5f else 2.5f
             else -> if (front) 8.5f else 6.5f
         }
-        return (if (wave > 0f) wave else 0f) * liftAmplitude
+        return (if (wave > 0f) wave else 0f) * liftAmplitude * motion.strideScale
     }
 
     private fun drawTail(canvas: Canvas, time: Double) {
         val tailFlicking = SystemClock.uptimeMillis() < tailFlickUntil
-        val speed = when {
+        val motion = CatMotionProfile.from(personality)
+        val speed = (when {
             tailFlicking -> 8.5
             mood == CatMood.ANGRY -> 5.8
             behavior == CatBehavior.CHASE -> 5.6
@@ -236,8 +250,8 @@ class CyberCatView(context: Context) : View(context) {
             mood == CatMood.EXCITED || mood == CatMood.JOY || mood == CatMood.LOVE -> 3.8
             mood == CatMood.SLEEPY -> 0.9
             else -> 2.3
-        }
-        val amplitude = when {
+        }) * motion.tailEnergy
+        val amplitude = (when {
             tailFlicking -> 20f
             mood == CatMood.ANGRY -> 17f
             behavior == CatBehavior.CHASE -> 16f
@@ -246,7 +260,7 @@ class CyberCatView(context: Context) : View(context) {
             mood == CatMood.FEAR -> 2.5f
             mood == CatMood.SLEEPY -> 1.8f
             else -> 6f
-        }
+        }) * motion.tailEnergy
         val sway = (sin(time * speed) * amplitude).toFloat()
         val droop = when {
             mood == CatMood.SLEEPY || behavior == CatBehavior.NAP || behavior == CatBehavior.REST -> 15f
@@ -402,8 +416,13 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun drawHead(canvas: Canvas, time: Double, blinking: Boolean) {
-        val curiosityTilt = if (mood == CatMood.CURIOUS || behavior == CatBehavior.OBSERVE) {
-            4f * sin(time * 1.4).toFloat()
+        val motion = CatMotionProfile.from(personality)
+        val curiosityTilt = if (mood == CatMood.CURIOUS || behavior == CatBehavior.OBSERVE ||
+            behavior == CatBehavior.LOOK_AROUND) {
+            (4f * sin(time * 1.4).toFloat()) * motion.headTilt
+        } else 0f
+        val scanTilt = if (behavior == CatBehavior.LOOK_AROUND) {
+            6f * sin(time * 2.35).toFloat() * motion.headTilt
         } else 0f
         val inviteTilt = if (behavior == CatBehavior.INVITE) 5f * sin(time * 2.2).toFloat() else 0f
         val directionTilt = lookDirection.coerceIn(-1f, 1f) * 2.5f
@@ -419,7 +438,7 @@ class CyberCatView(context: Context) : View(context) {
             }
         } else 0f
         canvas.save()
-        canvas.rotate(curiosityTilt + inviteTilt + directionTilt + groomTilt + reactionTilt, 90f, 112f)
+        canvas.rotate(curiosityTilt + scanTilt + inviteTilt + directionTilt + groomTilt + reactionTilt, 90f, 112f)
         // The previous head filled almost the entire 180x180 canvas and hid the chest
         // and front paws. Scale only the head layer so the body remains readable.
         canvas.scale(0.82f, 0.82f, 90f, 88f)
@@ -443,7 +462,9 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun drawVectorHead(canvas: Canvas, time: Double) {
-        val earWave = (sin(time * 2.15) * 2.4f).toFloat()
+        val motion = CatMotionProfile.from(personality)
+        val listeningTwitch = if (behavior == CatBehavior.LOOK_AROUND) sin(time * 7.0) * 4.5f else 0.0
+        val earWave = (sin(time * 2.15) * 2.4f * motion.headTilt + listeningTwitch).toFloat()
         val leftEarTilt = earWave + lookDirection.coerceIn(-1f, 1f) * 2.5f +
             if (mood == CatMood.CURIOUS) -5f else 0f
         val rightEarTilt = -earWave - lookDirection.coerceIn(-1f, 1f) * 2.5f +
@@ -551,9 +572,20 @@ class CyberCatView(context: Context) : View(context) {
     private fun drawBehaviorAccents(canvas: Canvas, time: Double) {
         when (behavior) {
             CatBehavior.GROOM -> canvas.drawArc(RectF(126f, 42f, 145f, 62f), 210f, 260f, false, stroke(0xFF35E9F8.toInt(), 2.4f))
-            CatBehavior.OBSERVE -> {
-                canvas.drawCircle(151f, 70f, 4f, stroke(0xFF35E9F8.toInt(), 2f))
+            CatBehavior.OBSERVE, CatBehavior.LOOK_AROUND -> {
+                val pulse = if (behavior == CatBehavior.LOOK_AROUND) 2f + sin(time * 4.5).toFloat() else 0f
+                canvas.drawCircle(151f, 70f, 4f + pulse, stroke(0xFF35E9F8.toInt(), 2f))
                 canvas.drawLine(154f, 73f, 159f, 78f, stroke(0xFF35E9F8.toInt(), 2f))
+            }
+            CatBehavior.PAW_TAP -> {
+                val tap = 4f + abs(sin(time * 8.0) * 5f).toFloat()
+                canvas.drawCircle(73f, 161f, tap, stroke(0xFFFF4AD9.toInt(), 1.8f))
+                canvas.drawCircle(73f, 161f, 2.3f, fill(0xFFFFD166.toInt()))
+            }
+            CatBehavior.BOUNCE -> {
+                val sparkle = 3f + abs(sin(time * 8.0) * 2f).toFloat()
+                canvas.drawCircle(39f, 43f, sparkle, fill(0xFFFFD166.toInt()))
+                canvas.drawCircle(140f, 35f, sparkle * 0.8f, stroke(0xFF35E9F8.toInt(), 1.5f))
             }
             CatBehavior.STRETCH -> {
                 canvas.drawArc(RectF(29f, 126f, 46f, 144f), 190f, 150f, false, stroke(0xFFFF48D8.toInt(), 2f))

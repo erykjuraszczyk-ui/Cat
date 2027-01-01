@@ -174,9 +174,9 @@ class MainActivity : Activity() {
             }
         }
         column.addView(spinner,marginBottom(16))
-        val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc — uszu, czoła, policzków, noska, grzbietu, brzuszka, łap lub ogona — aby wywołać inną reakcję. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
+        val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc, aby wywołać inną reakcję. Kotek potrafi też rozglądać się, stukać łapką i podskakiwać zależnie od temperamentu. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("VERSION 1.2.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 1.4.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -236,6 +236,7 @@ class MainActivity : Activity() {
             "\nZaufanie         " + bar(profile.trust) + "  " + profile.trust + "/100" +
             "\nPewność siebie   " + bar(profile.confidence) + "  " + profile.confidence + "/100" +
             "\nSamodzielność    " + bar(profile.independence) + "  " + profile.independence + "/100" +
+            "\nStyl ruchu: " + CatMotionProfile.from(profile).title +
             "\nUlubiona aktywność: " + profile.favoriteActionTitle() +
             "\nWażne wspomnienie: " + profile.bondMilestone
         memoryText.text = "Wspólne chwile: " + profile.totalInteractionCount + " • " +

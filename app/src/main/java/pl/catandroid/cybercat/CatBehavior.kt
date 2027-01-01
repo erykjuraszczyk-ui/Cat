@@ -15,6 +15,9 @@ enum class CatBehavior(
     PLAY("Bawi się", 2_500L, 4_500L, true, 0.060f),
     CHASE("Goni światełko", 8_000L, 12_000L, true, 0.085f),
     INVITE("Zaprasza do kontaktu", 2_800L, 3_600L, false, 0f),
+    LOOK_AROUND("Rozgląda się", 2_200L, 4_200L, false, 0f),
+    PAW_TAP("Stuka łapką", 1_600L, 2_700L, false, 0f),
+    BOUNCE("Podskakuje", 1_700L, 2_800L, false, 0f),
     SNIFF("Węszy", 3_000L, 5_500L, true, 0.022f),
     OBSERVE("Obserwuje", 2_500L, 5_000L, false, 0f),
     GROOM("Myje futerko", 3_000L, 5_000L, false, 0f),
@@ -46,15 +49,19 @@ object CatBehaviorBrain {
                 add(CatBehavior.PLAY, 12 + p.playfulness / 4)
                 add(CatBehavior.WANDER, 8 + p.independence / 8)
                 add(CatBehavior.OBSERVE, 4 + p.curiosity / 12)
+                add(CatBehavior.BOUNCE, 2 + p.playfulness / 22)
+                add(CatBehavior.PAW_TAP, 2 + p.playfulness / 24)
             }
             CatMood.CURIOUS, CatMood.SURPRISED, CatMood.AMAZED -> {
                 add(CatBehavior.OBSERVE, 10 + p.curiosity / 4)
                 add(CatBehavior.SNIFF, 8 + p.curiosity / 5)
                 add(CatBehavior.WANDER, 8 + p.independence / 10)
+                add(CatBehavior.LOOK_AROUND, 5 + p.curiosity / 12)
             }
             CatMood.FEAR, CatMood.SHY -> {
                 add(CatBehavior.SNEAK, 10 + (100 - p.confidence) / 4)
                 add(CatBehavior.OBSERVE, 10 + p.curiosity / 12)
+                add(CatBehavior.LOOK_AROUND, 3 + p.curiosity / 20)
                 add(CatBehavior.REST, 6 + (100 - p.confidence) / 12)
             }
             CatMood.BORED -> {
@@ -73,6 +80,9 @@ object CatBehaviorBrain {
                 add(CatBehavior.GROOM, 7 + (100 - p.confidence) / 12)
                 add(CatBehavior.STRETCH, 8 + state.energy / 10)
                 add(CatBehavior.OBSERVE, 5 + p.curiosity / 6)
+                add(CatBehavior.LOOK_AROUND, 2 + p.curiosity / 18)
+                add(CatBehavior.PAW_TAP, if (state.energy > 40) p.playfulness / 18 else 0)
+                add(CatBehavior.BOUNCE, if (state.energy > 60) p.playfulness / 24 else 0)
                 add(CatBehavior.PLAY, if (state.energy > 35) 3 + p.playfulness / 7 else 0)
                 add(CatBehavior.PURR, 2 + p.trust / 12)
                 add(CatBehavior.IDLE, 4)
@@ -106,6 +116,13 @@ object CatBehaviorBrain {
             "ear", "boop", "tail" -> add(CatBehavior.OBSERVE, 3 + p.curiosity / 20)
             "feed" -> add(CatBehavior.SNIFF, 2)
         }
+        if (p.curiosity >= 60) add(CatBehavior.LOOK_AROUND, 2 + p.curiosity / 18)
+        if (p.playfulness >= 65 && state.energy > 40) {
+            add(CatBehavior.PAW_TAP, 2 + p.playfulness / 22)
+        }
+        if (p.playfulness >= 78 && state.energy > 60) {
+            add(CatBehavior.BOUNCE, 2 + p.playfulness / 25)
+        }
         if (p.playCount >= p.petCount + 3) add(CatBehavior.PLAY, 3 + p.playfulness / 20)
         if (p.petCount >= p.playCount + 3) add(CatBehavior.PURR, 3 + p.trust / 25)
 
@@ -113,7 +130,8 @@ object CatBehaviorBrain {
             for (index in options.indices) {
                 val (behavior, weight) = options[index]
                 options[index] = behavior to when (behavior) {
-                    CatBehavior.PLAY, CatBehavior.WANDER -> weight / 2
+                    CatBehavior.PLAY, CatBehavior.WANDER, CatBehavior.BOUNCE -> weight / 2
+                    CatBehavior.PAW_TAP -> weight * 3 / 4
                     CatBehavior.REST, CatBehavior.NAP -> weight + 8
                     else -> weight
                 }
