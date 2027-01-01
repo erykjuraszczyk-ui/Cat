@@ -141,7 +141,7 @@ class MainActivity : Activity() {
         column.addView(spinner,marginBottom(16))
         val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij, aby pogłaskać; stuknij dwa razy, aby rozpocząć zabawę; przytrzymaj, aby otworzyć panel. Kotek sam wybiera zachowania i zatrzymuje animacje po wygaszeniu ekranu.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("MVP 0.4.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 1.0.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -196,7 +196,7 @@ class MainActivity : Activity() {
         historyText.text = if (history.isEmpty()) {
             "Brak zapisanych interakcji. Pogłaszcz lub nakarm kotka, aby rozpocząć pamiętnik."
         } else {
-            history.joinToString("\\n") { entry ->
+            history.joinToString("\n") { entry ->
                 val minutesAgo = ((System.currentTimeMillis() - entry.timestamp) / 60_000L).coerceAtLeast(0L)
                 val age = when {
                     minutesAgo < 1L -> "teraz"
