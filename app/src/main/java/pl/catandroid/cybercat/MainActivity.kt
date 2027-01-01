@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var moodText: TextView
     private lateinit var needsText: TextView
+    private lateinit var personalityText: TextView
+    private lateinit var memoryText: TextView
     private var pendingStart=false
     private val uiHandler=Handler(Looper.getMainLooper())
     private val refreshTask=object:Runnable {
@@ -76,8 +78,13 @@ class MainActivity : Activity() {
         statusText.typeface=Typeface.DEFAULT_BOLD
         moodText=label("Nastrój: Spokój • Zachowanie: Odpoczywa",14f,0xFF35E9F8.toInt())
         needsText=label("",13f,0xFFD6E0EE.toInt())
+        personalityText=label("",12f,0xFF9AB0C8.toInt())
+        memoryText=label("",11f,0xFF6D88A4.toInt())
         hero.addView(statusText); hero.addView(moodText,marginTop(8))
-        hero.addView(needsText,marginTop(10)); column.addView(hero,marginBottom(14))
+        hero.addView(needsText,marginTop(10))
+        hero.addView(personalityText,marginTop(10))
+        hero.addView(memoryText,marginTop(6))
+        column.addView(hero,marginBottom(14))
 
         column.addView(button("▶  URUCHOM KOTKA",0xFF123D4B.toInt()) { requestOverlayAndStart() },marginBottom(8))
         column.addView(button("■  ZATRZYMAJ KOTKA",0xFF402235.toInt()) {
@@ -112,7 +119,7 @@ class MainActivity : Activity() {
         column.addView(spinner,marginBottom(16))
         val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij, aby pogłaskać; stuknij dwa razy, aby rozpocząć zabawę; przytrzymaj, aby otworzyć panel. Kotek sam wybiera zachowania i zatrzymuje animacje po wygaszeniu ekranu.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("MVP 0.3.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("MVP 0.4.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -153,6 +160,11 @@ class MainActivity : Activity() {
         moodText.text="Nastrój: " + s.mood.title + " • Zachowanie: " + s.behavior.title
         needsText.text="Głód  " + bar(s.hunger) + "   Energia  " + bar(100-s.energy) +
             "\nRadość  " + bar(100-s.happiness) + "   Więź  " + bar(100-s.affection)
+        val profile = s.personality
+        personalityText.text = "Charakter: ciekawość " + profile.curiosity +
+            " • zabawa " + profile.playfulness + " • zaufanie " + profile.trust
+        memoryText.text = "Pamięta: " + profile.petCount + " głaskań • " +
+            profile.playCount + " zabaw • " + profile.feedCount + " posiłków"
     }
 
     private fun bar(value: Int): String {

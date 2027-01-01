@@ -33,29 +33,71 @@ object CatBehaviorBrain {
         if (state.energy <= 14) return CatBehavior.REST
         if (state.hunger >= 82) return CatBehavior.SNIFF
 
-        return when (state.mood) {
-            CatMood.EXCITED, CatMood.JOY -> weighted(
-                CatBehavior.PLAY, CatBehavior.WANDER, CatBehavior.OBSERVE
-            )
-            CatMood.CURIOUS, CatMood.SURPRISED, CatMood.AMAZED -> weighted(
-                CatBehavior.OBSERVE, CatBehavior.SNIFF, CatBehavior.WANDER
-            )
-            CatMood.FEAR, CatMood.SHY -> weighted(
-                CatBehavior.SNEAK, CatBehavior.OBSERVE, CatBehavior.REST
-            )
-            CatMood.BORED -> weighted(
-                CatBehavior.GROOM, CatBehavior.STRETCH, CatBehavior.SNEAK, CatBehavior.IDLE
-            )
-            CatMood.SLEEPY -> weighted(
-                CatBehavior.REST, CatBehavior.NAP, CatBehavior.GROOM
-            )
-            else -> weighted(
-                CatBehavior.WANDER, CatBehavior.GROOM, CatBehavior.STRETCH,
-                CatBehavior.OBSERVE, CatBehavior.IDLE
-            )
+        val p = state.personality
+        val options = mutableListOf<Pair<CatBehavior, Int>>()
+        fun add(behavior: CatBehavior, weight: Int) {
+            if (weight > 0) options += behavior to weight
         }
+
+        when (state.mood) {
+            CatMood.EXCITED, CatMood.JOY -> {
+                add(CatBehavior.PLAY, 12 + p.playfulness / 4)
+                add(CatBehavior.WANDER, 8 + p.independence / 8)
+                add(CatBehavior.OBSERVE, 4 + p.curiosity / 12)
+            }
+            CatMood.CURIOUS, CatMood.SURPRISED, CatMood.AMAZED -> {
+                add(CatBehavior.OBSERVE, 10 + p.curiosity / 4)
+                add(CatBehavior.SNIFF, 8 + p.curiosity / 5)
+                add(CatBehavior.WANDER, 8 + p.independence / 10)
+            }
+            CatMood.FEAR, CatMood.SHY -> {
+                add(CatBehavior.SNEAK, 10 + (100 - p.confidence) / 4)
+                add(CatBehavior.OBSERVE, 10 + p.curiosity / 12)
+                add(CatBehavior.REST, 6 + (100 - p.confidence) / 12)
+            }
+            CatMood.BORED -> {
+                add(CatBehavior.GROOM, 8 + (100 - p.confidence) / 10)
+                add(CatBehavior.STRETCH, 10 + state.energy / 12)
+                add(CatBehavior.SNEAK, 5 + p.curiosity / 12)
+                add(CatBehavior.IDLE, 4)
+            }
+            CatMood.SLEEPY -> {
+                add(CatBehavior.REST, 14)
+                add(CatBehavior.NAP, 10)
+                add(CatBehavior.GROOM, 3)
+            }
+            else -> {
+                add(CatBehavior.WANDER, 8 + p.curiosity / 5 + p.independence / 9)
+                add(CatBehavior.GROOM, 7 + (100 - p.confidence) / 12)
+                add(CatBehavior.STRETCH, 8 + state.energy / 10)
+                add(CatBehavior.OBSERVE, 5 + p.curiosity / 6)
+                add(CatBehavior.PLAY, if (state.energy > 35) 3 + p.playfulness / 7 else 0)
+                add(CatBehavior.PURR, 2 + p.trust / 12)
+                add(CatBehavior.IDLE, 4)
+            }
+        }
+
+        if (state.energy < 35) {
+            for (index in options.indices) {
+                val (behavior, weight) = options[index]
+                options[index] = behavior to when (behavior) {
+                    CatBehavior.PLAY, CatBehavior.WANDER -> weight / 2
+                    CatBehavior.REST, CatBehavior.NAP -> weight + 8
+                    else -> weight
+                }
+            }
+        }
+        return weighted(options)
     }
 
-    private fun weighted(vararg options: CatBehavior): CatBehavior =
-        options[Random.nextInt(options.size)]
+    private fun weighted(options: List<Pair<CatBehavior, Int>>): CatBehavior {
+        val safe = options.filter { it.second > 0 }
+        if (safe.isEmpty()) return CatBehavior.IDLE
+        var roll = Random.nextInt(safe.sumOf { it.second })
+        for ((behavior, weight) in safe) {
+            roll -= weight
+            if (roll < 0) return behavior
+        }
+        return safe.last().first
+    }
 }

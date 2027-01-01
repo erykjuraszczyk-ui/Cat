@@ -18,7 +18,8 @@ object PetState {
         val affection: Int,
         val sleeping: Boolean,
         val mood: CatMood,
-        val behavior: CatBehavior
+        val behavior: CatBehavior,
+        val personality: CatPersonality
     )
 
     private fun prefs(context: Context) =
@@ -81,7 +82,11 @@ object PetState {
             else -> storedMood
         }
         val behavior = CatBehavior.fromName(p.getString("behavior", CatBehavior.IDLE.name))
-        return Snapshot(hunger, energy, happiness, affection, sleeping, effectiveMood, behavior)
+        val personality = CatPersonalityMemory.read(context)
+        return Snapshot(
+            hunger, energy, happiness, affection, sleeping,
+            effectiveMood, behavior, personality
+        )
     }
 
     fun act(context: Context, action: String) {
@@ -117,6 +122,7 @@ object PetState {
             }
         }
         edit.apply()
+        CatPersonalityMemory.record(context, action)
     }
 
     fun setMood(context: Context, mood: CatMood) {
