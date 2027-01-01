@@ -102,6 +102,30 @@ class CatMicroBehaviorEngine {
                 add(CatMicroAction.HEAD_TILT, 3 + personality.curiosity / 25)
             }
             if (mood == CatMood.ANGRY) add(CatMicroAction.TAIL_TWITCH, 5)
+
+            // Long-term favorites gently shape spontaneous gestures.
+            // Counts are already stored locally by CatPersonalityMemory.
+            if (personality.favoriteActionCount > 0) {
+                val preference = 2 + personality.favoriteActionCount.coerceAtMost(12) / 3
+                when (personality.favoriteAction) {
+                    "pet", "cheek", "back", "greet", "quiet" -> {
+                        add(CatMicroAction.SLOW_BLINK, preference + 2)
+                        add(CatMicroAction.WHISKER_TWITCH, preference)
+                    }
+                    "play", "tickle", "chase", "hide_seek" -> {
+                        add(CatMicroAction.PAW_FLEX, preference + 2)
+                        add(CatMicroAction.TAIL_TWITCH, preference)
+                    }
+                    "ear", "boop", "sniff" -> {
+                        add(CatMicroAction.HEAD_TILT, preference + 2)
+                        add(CatMicroAction.NOSE_TWITCH, preference)
+                    }
+                    "feed" -> add(CatMicroAction.NOSE_TWITCH, preference + 2)
+                    "tail" -> add(CatMicroAction.TAIL_TWITCH, preference + 2)
+                    "rest" -> add(CatMicroAction.SLOW_BLINK, preference + 2)
+                    "praise" -> add(CatMicroAction.HAPPY_SPARK, preference + 2)
+                }
+            }
         }
 
         val selected = weighted(options)

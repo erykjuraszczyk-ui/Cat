@@ -555,6 +555,9 @@ class CyberCatView(context: Context) : View(context) {
         val slowBlink = microPose.action == CatMicroAction.SLOW_BLINK &&
             microPose.progress(SystemClock.uptimeMillis()) in 0.18f..0.82f
         val blink = blinking || slowBlink
+        val gazeOffset = pointerGazeOffset(SystemClock.uptimeMillis())
+        val gazeX = gazeOffset.first
+        val gazeY = gazeOffset.second
         val amber = 0xFFFFA52E.toInt()
         val pink = 0xFFFF4AD9.toInt()
         if (closed || blink) {
@@ -564,10 +567,12 @@ class CyberCatView(context: Context) : View(context) {
             val h = if (narrow) 14f else 25f
             canvas.drawOval(RectF(56f, 63f, 82f, 63f + h), fill(amber))
             canvas.drawOval(RectF(98f, 63f, 124f, 63f + h), fill(pink))
-            canvas.drawOval(RectF(65f, 66f, 75f, 66f + h - 5f), fill(0xFF11111B.toInt()))
-            canvas.drawOval(RectF(107f, 66f, 117f, 66f + h - 5f), fill(0xFF11111B.toInt()))
-            canvas.drawCircle(69f, 68f, 3f, fill(0xFFFFFFFF.toInt()))
-            canvas.drawCircle(111f, 68f, 3f, fill(0xFFFFFFFF.toInt()))
+            // Pupils follow a finger only while it is touching this cat view.
+            // The short fade returns the gaze to neutral after the finger leaves.
+            canvas.drawOval(RectF(65f + gazeX, 66f + gazeY, 75f + gazeX, 66f + h - 5f + gazeY), fill(0xFF11111B.toInt()))
+            canvas.drawOval(RectF(107f + gazeX, 66f + gazeY, 117f + gazeX, 66f + h - 5f + gazeY), fill(0xFF11111B.toInt()))
+            canvas.drawCircle(69f + gazeX, 68f + gazeY, 3f, fill(0xFFFFFFFF.toInt()))
+            canvas.drawCircle(111f + gazeX, 68f + gazeY, 3f, fill(0xFFFFFFFF.toInt()))
         }
         if (mood == CatMood.ANGRY || mood == CatMood.DETERMINED) {
             canvas.drawLine(55f, 59f, 82f, 66f, stroke(0xFF12131C.toInt(), 4f))
@@ -762,6 +767,14 @@ class CyberCatView(context: Context) : View(context) {
         val color = if (reactionZone.ordinal % 2 == 0) 0xFF35E9F8.toInt() else 0xFFFF4AD9.toInt()
         canvas.drawCircle(point.first, point.second, 5f + pulse * 8f, stroke(color, 2f))
         canvas.drawCircle(point.first, point.second, 2f + pulse * 2f, fill(0xFFFFF1B8.toInt()))
+    }
+
+    private fun pointerGazeOffset(now: Long): Pair<Float, Float> {
+        val attention = ((pointerUntil - now) / 460f).coerceIn(0f, 1f)
+        if (attention <= 0f) return 0f to 0f
+        val horizontal = ((pointerX - 90f) / 90f).coerceIn(-1f, 1f) * 3.2f * attention
+        val vertical = ((pointerY - 90f) / 90f).coerceIn(-1f, 1f) * 2.2f * attention
+        return horizontal to vertical
     }
 
     private fun drawPointerAttention(canvas: Canvas) {
