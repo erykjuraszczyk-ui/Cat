@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private val needValueLabels = mutableMapOf<String, TextView>()
     private lateinit var personalityText: TextView
     private lateinit var memoryText: TextView
+    private lateinit var placesText: TextView
     private lateinit var profileDetailsText: TextView
     private lateinit var historyText: TextView
     private var pendingStart=false
@@ -123,6 +124,14 @@ class MainActivity : Activity() {
         needsCard.addView(needRows)
         column.addView(needsCard,marginBottom(14))
 
+        val placesCard = card()
+        placesCard.addView(label("ULUBIONE MIEJSCA NA EKRANIE",12f,0xFF8A9BB4.toInt()).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        },marginBottom(8))
+        placesText = label("Kotek poznaje ekran podczas swoich spacerów.",13f,0xFFD6E0EE.toInt())
+        placesCard.addView(placesText)
+        column.addView(placesCard,marginBottom(14))
+
         val profileCard = card()
         profileCard.addView(label("PROFIL CHARAKTERU",12f,0xFF8A9BB4.toInt()).apply {
             typeface=Typeface.DEFAULT_BOLD
@@ -156,6 +165,24 @@ class MainActivity : Activity() {
             "♡  Pogłaszcz" to { PetState.act(this,"pet"); refreshDashboard() })
         addButtonRow(column,"✦  Pobaw się" to { PetState.act(this,"play"); refreshDashboard() },
             "☾  Drzemka / pobudka" to { PetState.act(this,"sleep"); refreshDashboard() })
+        column.addView(button("◎  BAW SIĘ W CHOWANEGO",0xFF26314B.toInt()) {
+            val state = PetState.snapshot(this)
+            when {
+                !Settings.canDrawOverlays(this) -> {
+                    Toast.makeText(this,"Najpierw włącz nakładkę Cyber Kotka.",Toast.LENGTH_LONG).show()
+                    requestOverlayAndStart()
+                }
+                state.sleeping -> Toast.makeText(this,"Kotek teraz śpi. Obudź go przed zabawą.",Toast.LENGTH_LONG).show()
+                state.energy < 28 || state.hunger >= 78 ->
+                    Toast.makeText(this,"Kotek potrzebuje najpierw odpoczynku lub posiłku.",Toast.LENGTH_LONG).show()
+                else -> {
+                    val intent = Intent(this,PetOverlayService::class.java)
+                        .setAction(PetOverlayService.ACTION_START_HIDE_SEEK)
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                    Toast.makeText(this,"Zamknij panel — kotek zacznie zabawę w chowanego.",Toast.LENGTH_LONG).show()
+                }
+            }
+        },marginBottom(12))
 
         column.addView(label("WYBIERZ MIMIKĘ",12f,0xFF8A9BB4.toInt()).apply {
             typeface=Typeface.DEFAULT_BOLD; setPadding(0,dp(20),0,dp(8))
@@ -176,7 +203,7 @@ class MainActivity : Activity() {
         column.addView(spinner,marginBottom(16))
         val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc, aby wywołać inną reakcję. Kotek potrafi też rozglądać się, stukać łapką i podskakiwać zależnie od temperamentu. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("VERSION 1.4.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 1.5.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -228,6 +255,7 @@ class MainActivity : Activity() {
         updateNeedMeter("happiness",s.happiness, "${s.happiness}/100", if (s.happiness <= 25) 0xFFFF7B9C.toInt() else 0xFFFF4AD9.toInt())
         updateNeedMeter("affection",s.affection, "${s.affection}/100", if (s.affection <= 25) 0xFFFF7B9C.toInt() else 0xFFFFD166.toInt())
         val profile = s.personality
+        placesText.text = CatScreenMemory.summary(this)
         dialogueText.text = "„" + CatDialogue.message(s) + "”"
         personalityText.text = "Charakter: " + profile.archetype() + " • " + profile.bondTitle()
         profileDetailsText.text =

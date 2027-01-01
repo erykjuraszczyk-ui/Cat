@@ -145,6 +145,12 @@ object PetState {
                 .putInt("happiness", (happiness + 1).coerceAtMost(100))
                 .putString("mood", CatMood.SURPRISED.name)
                 .putString("behavior", CatBehavior.OBSERVE.name)
+            "hide_seek" -> edit
+                .putInt("hunger", (hunger + 4).coerceAtMost(100))
+                .putInt("energy", (energy - 8).coerceAtLeast(0))
+                .putInt("happiness", (happiness + 10).coerceAtMost(100))
+                .putString("mood", CatMood.JOY.name)
+                .putString("behavior", CatBehavior.HIDE_SEEK.name)
             "chase" -> edit
                 .putInt("hunger", (hunger + 4).coerceAtMost(100))
                 .putInt("energy", (energy - 8).coerceAtLeast(0))

@@ -40,6 +40,7 @@ class CyberCatView(context: Context) : View(context) {
     var onDoubleTap: (() -> Unit)? = null
     var onOpenPanel: (() -> Unit)? = null
     var onDrag: ((Float, Float) -> Unit)? = null
+    var onPointerMotion: ((Float, Float) -> Unit)? = null
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -67,6 +68,9 @@ class CyberCatView(context: Context) : View(context) {
     private var downZone = CatTouchZone.HEAD
     private var reactionZone = CatTouchZone.HEAD
     private var reactionUntil = 0L
+    private var pointerX = 90f
+    private var pointerY = 90f
+    private var pointerUntil = 0L
     private var nextBlinkAt = SystemClock.uptimeMillis() + Random.nextLong(2_800L, 5_200L)
     private var blinkUntil = 0L
 
@@ -103,6 +107,13 @@ class CyberCatView(context: Context) : View(context) {
     fun animateReaction(zone: CatTouchZone) {
         reactionZone = zone
         reactionUntil = SystemClock.uptimeMillis() + 720L
+        invalidate()
+    }
+
+    fun showPointerAttention(normalizedX: Float, normalizedY: Float) {
+        pointerX = normalizedX.coerceIn(0f, 1f) * 180f
+        pointerY = normalizedY.coerceIn(0f, 1f) * 180f
+        pointerUntil = SystemClock.uptimeMillis() + 460L
         invalidate()
     }
 
@@ -205,6 +216,7 @@ class CyberCatView(context: Context) : View(context) {
         }
         drawBehaviorAccents(canvas, t)
         drawTouchReactionAccent(canvas)
+        drawPointerAttention(canvas)
         canvas.restore()
     }
 
@@ -692,6 +704,17 @@ class CyberCatView(context: Context) : View(context) {
         canvas.drawCircle(point.first, point.second, 2f + pulse * 2f, fill(0xFFFFF1B8.toInt()))
     }
 
+    private fun drawPointerAttention(canvas: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        if (now >= pointerUntil) return
+        val progress = (pointerUntil - now) / 460f
+        val radius = 4f + (1f - progress) * 11f
+        val alpha = (progress * 210f).toInt().coerceIn(0, 210)
+        val color = (alpha shl 24) or 0x0035E9F8
+        canvas.drawCircle(pointerX, pointerY, radius, stroke(color, 2f))
+        canvas.drawCircle(pointerX, pointerY, 2f, fill(0xFFFFD166.toInt()))
+    }
+
     private fun touchZoneAt(localX: Float, localY: Float): CatTouchZone {
         val scale = if (width > 0) 180f / width.toFloat() else 1f
         val px = localX * scale
@@ -718,6 +741,9 @@ class CyberCatView(context: Context) : View(context) {
                 downX = event.rawX
                 downY = event.rawY
                 downZone = touchZoneAt(event.x, event.y)
+                if (width > 0 && height > 0) {
+                    onPointerMotion?.invoke(event.x / width.toFloat(), event.y / height.toFloat())
+                }
                 lastX = downX
                 lastY = downY
                 moved = false
@@ -726,6 +752,9 @@ class CyberCatView(context: Context) : View(context) {
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (width > 0 && height > 0) {
+                    onPointerMotion?.invoke(event.x / width.toFloat(), event.y / height.toFloat())
+                }
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
                 if (!moved && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {

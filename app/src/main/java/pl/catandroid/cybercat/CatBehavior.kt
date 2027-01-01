@@ -18,6 +18,7 @@ enum class CatBehavior(
     LOOK_AROUND("Rozgląda się", 2_200L, 4_200L, false, 0f),
     PAW_TAP("Stuka łapką", 1_600L, 2_700L, false, 0f),
     BOUNCE("Podskakuje", 1_700L, 2_800L, false, 0f),
+    HIDE_SEEK("Bawi się w chowanego", 12_000L, 16_000L, true, 0.058f),
     SNIFF("Węszy", 3_000L, 5_500L, true, 0.022f),
     OBSERVE("Obserwuje", 2_500L, 5_000L, false, 0f),
     GROOM("Myje futerko", 3_000L, 5_000L, false, 0f),

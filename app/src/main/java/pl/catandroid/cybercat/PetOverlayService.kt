@@ -45,6 +45,12 @@ class PetOverlayService : Service() {
     private var dotOverlayUnavailable = false
     private var chaseUntil = 0L
     private var behavior=CatBehavior.IDLE
+    private var hideSeekActive = false
+    private var hideSeekHidden = false
+    private var hideSeekUntil = 0L
+    private var nextHideSeekAt = 0L
+    private var revealHideSeekAt = 0L
+    private var nextPlaceRecordAt = 0L
     private var receiverRegistered=false
     private var dashboardReceiverRegistered=false
     private var hasSavedPosition=false
@@ -54,7 +60,10 @@ class PetOverlayService : Service() {
             when (intent.action) {
                 ACTION_DASHBOARD_VISIBLE -> hidePetOverlay()
                 ACTION_DASHBOARD_HIDDEN -> {
-                    if (Settings.canDrawOverlays(this@PetOverlayService)) addOverlay()
+                    if (Settings.canDrawOverlays(this@PetOverlayService)) {
+                        addOverlay()
+                        startPendingHideSeekIfNeeded()
+                    }
                 }
             }
         }
@@ -62,7 +71,11 @@ class PetOverlayService : Service() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) handler.removeCallbacks(frameLoop)
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                if (hideSeekActive) finishHideSeek()
+                petView?.visibility = View.VISIBLE
+                handler.removeCallbacks(frameLoop)
+            }
             if (intent.action == Intent.ACTION_SCREEN_ON) handler.post(frameLoop)
         }
     }
@@ -74,6 +87,24 @@ class PetOverlayService : Service() {
             val now = SystemClock.uptimeMillis()
             val wasSleeping = previousSleepingState
             previousSleepingState = state.sleeping
+
+            if (hideSeekActive && (state.sleeping || now >= hideSeekUntil)) {
+                finishHideSeek()
+            }
+
+            if (hideSeekActive && !hideSeekHidden && now >= nextHideSeekAt) {
+                hideSeekHidden = true
+                view.visibility = View.INVISIBLE
+                chooseMovementTarget()
+                revealHideSeekAt = now + HIDE_SEEK_HIDE_MS
+                nextHideSeekAt = now + Random.nextLong(HIDE_SEEK_MIN_GAP_MS, HIDE_SEEK_MAX_GAP_MS)
+            }
+            if (hideSeekActive && hideSeekHidden && now >= revealHideSeekAt) {
+                updatePosition()
+                view.visibility = View.VISIBLE
+                hideSeekHidden = false
+                revealHideSeekAt = 0L
+            }
 
             if (wasSleeping == true && !state.sleeping) {
                 behavior = CatBehavior.STRETCH
@@ -92,7 +123,7 @@ class PetOverlayService : Service() {
                 PetState.setBehavior(this@PetOverlayService, behavior)
             }
 
-            if (now >= behaviorUntil) {
+            if (now >= behaviorUntil && !hideSeekActive) {
                 val canOfferPlay = !state.sleeping &&
                     state.energy >= MIN_INVITE_ENERGY &&
                     state.hunger < MAX_INVITE_HUNGER &&
@@ -120,7 +151,7 @@ class PetOverlayService : Service() {
             if (behavior == CatBehavior.CHASE && !state.sleeping) {
                 updateChaseGame(view)
             } else if (behavior.moves && !state.sleeping) {
-                if (now >= nextWanderAt) chooseMovementTarget()
+                if (now >= nextWanderAt && !hideSeekHidden) chooseMovementTarget()
                 val dx = targetX - x
                 val dy = targetY - y
                 view.isWalking = (abs(dx) + abs(dy)) > dp(5).toFloat()
@@ -147,6 +178,14 @@ class PetOverlayService : Service() {
             if (now >= nextMoodAt && !state.sleeping && behavior != CatBehavior.CHASE) {
                 PetState.autonomousMood(this@PetOverlayService)
                 nextMoodAt = now + Random.nextLong(12_000L, 24_000L)
+            }
+            if (!view.isWalking && !state.sleeping && now >= nextPlaceRecordAt) {
+                val bounds = movementBounds()
+                CatScreenMemory.recordVisit(
+                    this@PetOverlayService, x, y, bounds.first,
+                    dp(72), bounds.second
+                )
+                nextPlaceRecordAt = now + PLACE_RECORD_INTERVAL_MS
             }
             dotView?.invalidate()
             view.invalidate()
@@ -188,11 +227,21 @@ class PetOverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action==ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        val requestHideSeek = intent?.action == ACTION_START_HIDE_SEEK
+        if (requestHideSeek) {
+            getSharedPreferences(PREFS_UI, MODE_PRIVATE).edit()
+                .putBoolean(KEY_PENDING_HIDE_SEEK, true).apply()
+        }
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
         startAsForeground()
         val uiPrefs = getSharedPreferences(PREFS_UI, MODE_PRIVATE)
         uiPrefs.edit().putBoolean(KEY_SERVICE_RUNNING, true).apply()
-        if (uiPrefs.getBoolean(KEY_DASHBOARD_VISIBLE, false)) hidePetOverlay() else addOverlay()
+        if (uiPrefs.getBoolean(KEY_DASHBOARD_VISIBLE, false)) {
+            hidePetOverlay()
+        } else {
+            addOverlay()
+            startPendingHideSeekIfNeeded()
+        }
         return START_STICKY
     }
 
@@ -231,7 +280,12 @@ class PetOverlayService : Service() {
         val view=CyberCatView(this).apply {
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
             contentDescription="Cyber Kotek. Dotknij, aby pogłaskać. Przytrzymaj, aby otworzyć panel."
+            onPointerMotion = { normalizedX, normalizedY ->
+                lookDirection = ((normalizedX - 0.5f) * 2f).coerceIn(-1f, 1f)
+                showPointerAttention(normalizedX, normalizedY)
+            }
             onTouchZone = { zone ->
+                if (hideSeekActive) finishHideSeek()
                 if (behavior == CatBehavior.CHASE && zone != CatTouchZone.PAW) hideChaseDot()
                 animateReaction(zone)
                 when (zone) {
@@ -295,6 +349,53 @@ class PetOverlayService : Service() {
             handler.removeCallbacks(frameLoop); handler.post(frameLoop)
         } catch (_: SecurityException) { stopSelf() }
         catch (_: WindowManager.BadTokenException) { stopSelf() }
+    }
+
+    private fun startPendingHideSeekIfNeeded() {
+        val prefs = getSharedPreferences(PREFS_UI, MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_PENDING_HIDE_SEEK, false) || petView == null) return
+        prefs.edit().putBoolean(KEY_PENDING_HIDE_SEEK, false).apply()
+        startHideSeekGame()
+    }
+
+    private fun startHideSeekGame() {
+        val state = PetState.snapshot(this)
+        if (state.sleeping || state.energy < MIN_HIDE_SEEK_ENERGY || state.hunger >= MAX_HIDE_SEEK_HUNGER) {
+            petView?.visibility = View.VISIBLE
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        hideSeekActive = true
+        hideSeekHidden = false
+        hideSeekUntil = now + HIDE_SEEK_DURATION_MS
+        nextHideSeekAt = now + HIDE_SEEK_FIRST_HIDE_MS
+        revealHideSeekAt = 0L
+        PetState.act(this, "hide_seek")
+        behavior = CatBehavior.HIDE_SEEK
+        behaviorUntil = hideSeekUntil
+        targetX = x
+        targetY = y
+        petView?.apply {
+            visibility = View.VISIBLE
+            mood = CatMood.CURIOUS
+            behavior = CatBehavior.HIDE_SEEK
+            isWalking = false
+            animatePlay()
+        }
+        PetState.setBehavior(this, behavior)
+    }
+
+    private fun finishHideSeek() {
+        hideSeekActive = false
+        hideSeekHidden = false
+        revealHideSeekAt = 0L
+        nextHideSeekAt = 0L
+        petView?.visibility = View.VISIBLE
+        behavior = CatBehavior.IDLE
+        behaviorUntil = SystemClock.uptimeMillis() + 900L
+        targetX = x
+        targetY = y
+        PetState.setBehavior(this, behavior)
     }
 
     private fun startChaseGame() {
@@ -442,10 +543,24 @@ class PetOverlayService : Service() {
     }
 
     private fun chooseMovementTarget() {
-        val bounds=movementBounds()
-        targetX=Random.nextInt(0,bounds.first+1).toFloat()
-        targetY=Random.nextInt(dp(72),bounds.second+1).toFloat()
-        nextWanderAt=SystemClock.uptimeMillis()+Random.nextLong(2_000L,5_500L)
+        val bounds = movementBounds()
+        val favorite = CatScreenMemory.favoriteCell(this)
+        if (favorite != null && Random.nextFloat() < FAVORITE_PLACE_BIAS) {
+            val cellWidth = (bounds.first + 1).toFloat() / 3f
+            val safeHeight = (bounds.second - dp(72)).coerceAtLeast(1).toFloat()
+            val minX = (favorite.column * cellWidth).toInt().coerceIn(0, bounds.first)
+            val maxX = (((favorite.column + 1) * cellWidth).toInt() - 1).coerceIn(minX, bounds.first)
+            val minY = (dp(72) + favorite.row * safeHeight / 3f).toInt()
+                .coerceIn(dp(72), bounds.second)
+            val maxY = (dp(72) + (favorite.row + 1) * safeHeight / 3f).toInt()
+                .coerceIn(minY, bounds.second)
+            targetX = Random.nextInt(minX, maxX + 1).toFloat()
+            targetY = Random.nextInt(minY, maxY + 1).toFloat()
+        } else {
+            targetX = Random.nextInt(0, bounds.first + 1).toFloat()
+            targetY = Random.nextInt(dp(72), bounds.second + 1).toFloat()
+        }
+        nextWanderAt = SystemClock.uptimeMillis() + Random.nextLong(2_000L, 5_500L)
     }
 
     private fun moveBy(dx: Float,dy: Float) {
@@ -504,7 +619,9 @@ class PetOverlayService : Service() {
         const val ACTION_STOP="pl.catandroid.cybercat.STOP_PET"
         const val ACTION_DASHBOARD_VISIBLE="pl.catandroid.cybercat.DASHBOARD_VISIBLE"
         const val ACTION_DASHBOARD_HIDDEN="pl.catandroid.cybercat.DASHBOARD_HIDDEN"
+        const val ACTION_START_HIDE_SEEK="pl.catandroid.cybercat.START_HIDE_SEEK"
         const val PREFS_UI="cyber_cat_ui"
+        private const val KEY_PENDING_HIDE_SEEK="pending_hide_seek"
         const val KEY_DASHBOARD_VISIBLE="dashboard_visible"
         const val KEY_SERVICE_RUNNING="service_running"
         private const val KEY_CAT_X="cat_overlay_x"
@@ -512,6 +629,15 @@ class PetOverlayService : Service() {
         private const val CAT_SIZE_DP = 196
         private const val DOT_SIZE_DP = 26
         private const val CHASE_DURATION_MS = 11_000L
+        private const val HIDE_SEEK_DURATION_MS = 16_000L
+        private const val HIDE_SEEK_FIRST_HIDE_MS = 1_500L
+        private const val HIDE_SEEK_HIDE_MS = 620L
+        private const val HIDE_SEEK_MIN_GAP_MS = 2_100L
+        private const val HIDE_SEEK_MAX_GAP_MS = 3_600L
+        private const val MIN_HIDE_SEEK_ENERGY = 28
+        private const val MAX_HIDE_SEEK_HUNGER = 78
+        private const val PLACE_RECORD_INTERVAL_MS = 18_000L
+        private const val FAVORITE_PLACE_BIAS = 0.28f
         private const val DOT_DRIFT_FACTOR = 0.025f
         private const val CHASE_CAT_PACE = 0.075f
         private const val MIN_INVITE_ENERGY = 35
