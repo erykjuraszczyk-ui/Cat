@@ -99,7 +99,13 @@ object CatBehaviorBrain {
             }
         }
 
-        // Repeated care gradually shapes which interactions the cat prefers.
+        // Long-term favorites gently bias the chooser; needs and mood still take priority.
+        when (p.favoriteAction) {
+            "play", "chase", "tickle" -> add(CatBehavior.PLAY, 3 + p.playfulness / 20)
+            "pet", "cheek", "back" -> add(CatBehavior.PURR, 3 + p.trust / 20)
+            "ear", "boop", "tail" -> add(CatBehavior.OBSERVE, 3 + p.curiosity / 20)
+            "feed" -> add(CatBehavior.SNIFF, 2)
+        }
         if (p.playCount >= p.petCount + 3) add(CatBehavior.PLAY, 3 + p.playfulness / 20)
         if (p.petCount >= p.playCount + 3) add(CatBehavior.PURR, 3 + p.trust / 25)
 

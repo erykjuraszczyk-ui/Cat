@@ -29,6 +29,7 @@ import android.widget.Toast
 class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var moodText: TextView
+    private lateinit var dialogueText: TextView
     private val needProgressBars = mutableMapOf<String, ProgressBar>()
     private val needValueLabels = mutableMapOf<String, TextView>()
     private lateinit var personalityText: TextView
@@ -99,9 +100,13 @@ class MainActivity : Activity() {
         statusText=label("Kotek jest wyłączony",16f,Color.WHITE)
         statusText.typeface=Typeface.DEFAULT_BOLD
         moodText=label("Nastrój: Spokój • Zachowanie: Odpoczywa",14f,0xFF35E9F8.toInt())
+        dialogueText=label("",13f,0xFFFFD6F4.toInt()).apply {
+            typeface=Typeface.create("sans-serif",Typeface.ITALIC)
+        }
         personalityText=label("",12f,0xFF9AB0C8.toInt())
         memoryText=label("",11f,0xFF6D88A4.toInt())
         hero.addView(statusText); hero.addView(moodText,marginTop(8))
+        hero.addView(dialogueText,marginTop(10))
         hero.addView(personalityText,marginTop(10))
         hero.addView(memoryText,marginTop(6))
         column.addView(hero,marginBottom(14))
@@ -223,15 +228,18 @@ class MainActivity : Activity() {
         updateNeedMeter("happiness",s.happiness, "${s.happiness}/100", if (s.happiness <= 25) 0xFFFF7B9C.toInt() else 0xFFFF4AD9.toInt())
         updateNeedMeter("affection",s.affection, "${s.affection}/100", if (s.affection <= 25) 0xFFFF7B9C.toInt() else 0xFFFFD166.toInt())
         val profile = s.personality
+        dialogueText.text = "„" + CatDialogue.message(s) + "”"
         personalityText.text = "Charakter: " + profile.archetype() + " • " + profile.bondTitle()
         profileDetailsText.text =
             "Ciekawość       " + bar(profile.curiosity) + "  " + profile.curiosity + "/100" +
             "\nZabawa           " + bar(profile.playfulness) + "  " + profile.playfulness + "/100" +
             "\nZaufanie         " + bar(profile.trust) + "  " + profile.trust + "/100" +
             "\nPewność siebie   " + bar(profile.confidence) + "  " + profile.confidence + "/100" +
-            "\nSamodzielność    " + bar(profile.independence) + "  " + profile.independence + "/100"
-        memoryText.text = "Pamięta: " + profile.petCount + " głaskań • " +
-            profile.playCount + " zabaw • " + profile.feedCount + " posiłków"
+            "\nSamodzielność    " + bar(profile.independence) + "  " + profile.independence + "/100" +
+            "\nUlubiona aktywność: " + profile.favoriteActionTitle() +
+            "\nWażne wspomnienie: " + profile.bondMilestone
+        memoryText.text = "Wspólne chwile: " + profile.totalInteractionCount + " • " +
+            profile.petCount + " głaskań • " + profile.playCount + " zabaw • " + profile.feedCount + " posiłków"
         val history = CatPersonalityMemory.recentHistory(this, 5)
         historyText.text = if (history.isEmpty()) {
             "Brak zapisanych interakcji. Pogłaszcz lub nakarm kotka, aby rozpocząć pamiętnik."

@@ -10,8 +10,26 @@ data class CatPersonality(
     val independence: Int = 50,
     val petCount: Int = 0,
     val playCount: Int = 0,
-    val feedCount: Int = 0
+    val feedCount: Int = 0,
+    val favoriteAction: String = "",
+    val favoriteActionCount: Int = 0,
+    val totalInteractionCount: Int = 0,
+    val bondMilestone: String = "Pierwsza wspólna chwila"
 ) {
+    fun favoriteActionTitle(): String = when (favoriteAction) {
+        "pet" -> "Głaskanie"
+        "play" -> "Zabawa"
+        "feed" -> "Karmienie"
+        "tickle" -> "Łaskotanie"
+        "ear" -> "Delikatne dotknięcie ucha"
+        "cheek" -> "Głaskanie policzka"
+        "boop" -> "Dotknięcie noska"
+        "back" -> "Głaskanie grzbietu"
+        "belly" -> "Dotknięcie brzuszka"
+        "tail" -> "Zabawa ogonem"
+        "chase" -> "Pogoń za światełkiem"
+        else -> "Poznaje swoje upodobania"
+    }
     fun archetype(): String = when {
         curiosity >= 70 && independence >= 65 -> "Samodzielny odkrywca"
         playfulness >= 70 -> "Łowca zabaw"
@@ -36,15 +54,41 @@ object CatPersonalityMemory {
 
     fun read(context: Context): CatPersonality {
         val p = prefs(context)
+        val petCount = p.getInt("pet_count", 0)
+        val playCount = p.getInt("play_count", 0)
+        val feedCount = p.getInt("feed_count", 0)
+        val candidates = listOf(
+            "pet" to p.getInt("activity_pet", petCount),
+            "play" to p.getInt("activity_play", playCount),
+            "feed" to p.getInt("activity_feed", feedCount),
+            "tickle" to p.getInt("activity_tickle", 0),
+            "ear" to p.getInt("activity_ear", 0),
+            "cheek" to p.getInt("activity_cheek", 0),
+            "boop" to p.getInt("activity_boop", 0),
+            "back" to p.getInt("activity_back", 0),
+            "belly" to p.getInt("activity_belly", 0),
+            "tail" to p.getInt("activity_tail", 0),
+            "chase" to p.getInt("activity_chase", 0)
+        )
+        val favorite = candidates.filter { it.second > 0 }.maxByOrNull { it.second }
+        val legacyTotal = petCount + playCount + feedCount +
+            listOf("tickle", "ear", "cheek", "boop", "back", "belly", "tail")
+                .sumOf { p.getInt("activity_$it", 0) }
         return CatPersonality(
             curiosity = p.getInt("curiosity", 50),
             playfulness = p.getInt("playfulness", 50),
             trust = p.getInt("trust", 50),
             confidence = p.getInt("confidence", 50),
             independence = p.getInt("independence", 50),
-            petCount = p.getInt("pet_count", 0),
-            playCount = p.getInt("play_count", 0),
-            feedCount = p.getInt("feed_count", 0)
+            petCount = petCount,
+            playCount = playCount,
+            feedCount = feedCount,
+            favoriteAction = favorite?.first.orEmpty(),
+            favoriteActionCount = favorite?.second ?: 0,
+            totalInteractionCount = p.getInt("total_interactions", legacyTotal),
+            bondMilestone = p.getString("bond_milestone",
+                if (legacyTotal > 0) "Mamy już wspólną historię" else "Pierwsza wspólna chwila")
+                ?: "Pierwsza wspólna chwila"
         )
     }
 
@@ -58,11 +102,35 @@ object CatPersonalityMemory {
             .toList()
         val nextHistory = (previousHistory + "$now|$action").takeLast(MAX_HISTORY_ENTRIES)
             .joinToString("\n")
+        val totalInteractions = current.totalInteractionCount + 1
+        val activityKey = "activity_$action"
+        val legacyActivityCount = when (action) {
+            "pet" -> current.petCount
+            "play" -> current.playCount
+            "feed" -> current.feedCount
+            else -> 0
+        }
         val edit = p.edit()
             .putLong("last_interaction_at", now)
+            .putString("last_interaction_action", action)
             .putString("interaction_history", nextHistory)
+            .putInt(activityKey, p.getInt(activityKey, legacyActivityCount) + 1)
+            .putInt("total_interactions", totalInteractions)
         fun value(key: String, old: Int, delta: Int) {
             edit.putInt(key, (old + delta).coerceIn(0, 100))
+        }
+
+        val milestone = when (totalInteractions) {
+            1 -> "Pierwsza wspólna chwila"
+            10 -> "10 wspólnych interakcji"
+            25 -> "25 wspólnych chwil"
+            50 -> "50 wspólnych chwil"
+            100 -> "100 wspólnych chwil — wyjątkowa więź"
+            else -> null
+        }
+        if (milestone != null) {
+            edit.putString("bond_milestone", milestone)
+                .putLong("bond_milestone_at", now)
         }
 
         when (action) {
