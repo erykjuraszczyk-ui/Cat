@@ -103,26 +103,34 @@ class CyberCatView(context: Context) : View(context) {
         canvas.translate(0f, bob + hop)
         if (behavior == CatBehavior.SNEAK) canvas.rotate(2.2f, 90f, 145f)
 
-        drawTail(canvas, t)
-        drawLeg(canvas, 62f, 119f, legAngle(t, 0.0, false), 25f, 9.5f, false)
-        drawLeg(canvas, 118f, 119f, legAngle(t, Math.PI, false), 25f, 9.5f, false)
-        drawBody(canvas, t)
+        val fullBodyAtlas = oldAtlas
+        if (fullBodyAtlas != null) {
+            // The supplied reference atlas is the primary character artwork.
+            // Keep whole-body poses together so the on-screen cat matches the concept art.
+            drawLegacySprite(canvas, fullBodyAtlas)
+        } else {
+            // Articulated procedural renderer remains available when the atlas is absent.
+            drawTail(canvas, t)
+            drawLeg(canvas, 62f, 119f, legAngle(t, 0.0, false), 25f, 9.5f, false)
+            drawLeg(canvas, 118f, 119f, legAngle(t, Math.PI, false), 25f, 9.5f, false)
+            drawBody(canvas, t)
 
-        val grooming = behavior == CatBehavior.GROOM
-        val groomWave = (sin(t * 6.5) * 7f).toFloat()
-        val leftAngle = when {
-            grooming -> -40f + groomWave
-            behavior == CatBehavior.STRETCH -> -18f
-            else -> legAngle(t, 0.0, true)
+            val grooming = behavior == CatBehavior.GROOM
+            val groomWave = (sin(t * 6.5) * 7f).toFloat()
+            val leftAngle = when {
+                grooming -> -40f + groomWave
+                behavior == CatBehavior.STRETCH -> -18f
+                else -> legAngle(t, 0.0, true)
+            }
+            val rightAngle = when {
+                grooming -> 34f - groomWave
+                behavior == CatBehavior.STRETCH -> 18f
+                else -> legAngle(t, Math.PI, true)
+            }
+            drawLeg(canvas, 79f, 122f, leftAngle, 31f, 7.5f, true)
+            drawLeg(canvas, 101f, 122f, rightAngle, 31f, 7.5f, true)
+            drawHead(canvas, t)
         }
-        val rightAngle = when {
-            grooming -> 34f - groomWave
-            behavior == CatBehavior.STRETCH -> 18f
-            else -> legAngle(t, Math.PI, true)
-        }
-        drawLeg(canvas, 79f, 122f, leftAngle, 31f, 7.5f, true)
-        drawLeg(canvas, 101f, 122f, rightAngle, 31f, 7.5f, true)
-        drawHead(canvas, t)
         drawBehaviorAccents(canvas, t)
         canvas.restore()
     }

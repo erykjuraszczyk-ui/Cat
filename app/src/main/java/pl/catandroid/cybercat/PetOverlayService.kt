@@ -141,7 +141,7 @@ class PetOverlayService : Service() {
 
     private fun addOverlay() {
         if (petView!=null) return
-        val size=dp(156)
+        val size=dp(CAT_SIZE_DP)
         val layout=WindowManager.LayoutParams(
             size,size,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -215,8 +215,8 @@ class PetOverlayService : Service() {
 
     private fun movementBounds(): Pair<Int,Int> {
         val m=resources.displayMetrics
-        return (m.widthPixels-dp(156)).coerceAtLeast(0) to
-            (m.heightPixels-dp(196)).coerceAtLeast(dp(80))
+        return (m.widthPixels-dp(CAT_SIZE_DP)).coerceAtLeast(0) to
+            (m.heightPixels-dp(CAT_SIZE_DP + 40)).coerceAtLeast(dp(80))
     }
 
     private fun dp(value: Int)= (value*resources.displayMetrics.density).toInt()
@@ -242,6 +242,7 @@ class PetOverlayService : Service() {
 
     companion object {
         const val ACTION_STOP="pl.catandroid.cybercat.STOP_PET"
+        private const val CAT_SIZE_DP = 190
         private const val CHANNEL_ID="cyber_cat_service"
         private const val NOTIFICATION_ID=7001
     }
