@@ -14,6 +14,11 @@ import kotlin.math.sin
 
 class CatWorldView(context: Context) : View(context) {
     var onSpotSelected: ((CatWorldSpot) -> Unit)? = null
+    var isSleeping: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
     var favoriteSpot: CatWorldSpot? = null
         set(value) {
             field = value
@@ -31,6 +36,11 @@ class CatWorldView(context: Context) : View(context) {
     private var targetX = catX
     private var targetY = catY
     private var selectedSpot: CatWorldSpot? = null
+
+    init {
+        isClickable = true
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -60,7 +70,7 @@ class CatWorldView(context: Context) : View(context) {
             catX = targetX
             catY = targetY
         }
-        drawCat(canvas, catX, catY, now, moving)
+        drawCat(canvas, catX, catY, now, moving, isSleeping)
         if (moving) postInvalidateDelayed(16L)
         canvas.restore()
     }
@@ -170,10 +180,13 @@ class CatWorldView(context: Context) : View(context) {
             else -> 0xFFB3C4D8.toInt()
         }
         val text = if (count > 0) "${spot.title} · $count" else spot.title
-        canvas.drawText(text, x - paint.measureText(text) / 2f, y, textPaint(color, 10f, true))
+        val labelPaint = textPaint(color, 10f, true)
+        canvas.drawText(text, x - labelPaint.measureText(text) / 2f, y, labelPaint)
     }
 
-    private fun drawCat(canvas: Canvas, x: Float, y: Float, time: Double, moving: Boolean) {
+    private fun drawCat(
+        canvas: Canvas, x: Float, y: Float, time: Double, moving: Boolean, sleeping: Boolean
+    ) {
         val bob = if (moving) sin(time * 13.0).toFloat() * 2.5f else sin(time * 2.3).toFloat() * 1.2f
         canvas.drawOval(RectF(x - 24f, y - 2f, x + 24f, y + 7f), fill(0x55000000))
         val tail = Path().apply {
@@ -201,8 +214,14 @@ class CatWorldView(context: Context) : View(context) {
         }
         canvas.drawPath(leftEar, fill(0xFF8295AF.toInt()))
         canvas.drawPath(rightEar, fill(0xFF8295AF.toInt()))
-        canvas.drawCircle(x - 13f, y - 32f + bob, 2f, fill(0xFF35E9F8.toInt()))
-        canvas.drawCircle(x - 3f, y - 32f + bob, 2f, fill(0xFFFF4AD9.toInt()))
+        if (sleeping) {
+            canvas.drawLine(x - 18f, y - 33f + bob, x - 11f, y - 33f + bob, stroke(0xFF35E9F8.toInt(), 2f))
+            canvas.drawLine(x - 6f, y - 33f + bob, x + 1f, y - 33f + bob, stroke(0xFFFF4AD9.toInt(), 2f))
+            canvas.drawText("z z", x + 13f, y - 53f + bob, textPaint(0xFF9CEFFF.toInt(), 8f, true))
+        } else {
+            canvas.drawCircle(x - 13f, y - 32f + bob, 2f, fill(0xFF35E9F8.toInt()))
+            canvas.drawCircle(x - 3f, y - 32f + bob, 2f, fill(0xFFFF4AD9.toInt()))
+        }
         canvas.drawLine(x - 8f, y - 23f + bob, x - 8f, y - 20f + bob, stroke(0xFFFFD166.toInt(), 1.4f))
     }
 

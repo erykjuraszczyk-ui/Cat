@@ -314,6 +314,7 @@ class MainActivity : Activity() {
         updateNeedMeter("affection",s.affection, "${s.affection}/100", if (s.affection <= 25) 0xFFFF7B9C.toInt() else 0xFFFFD166.toInt())
         val profile = s.personality
         placesText.text = CatScreenMemory.summary(this)
+        worldView.isSleeping = s.sleeping
         worldView.favoriteSpot = CatWorldMemory.favoriteSpot(this)
         worldView.visitCounts = CatWorldMemory.visitCounts(this)
         worldSummaryText.text = CatWorldMemory.summary(this)
