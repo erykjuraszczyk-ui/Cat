@@ -34,6 +34,8 @@ class PetOverlayService : Service() {
     private var targetY=0f
     private var nextWanderAt=0L
     private var nextMoodAt=0L
+    private var behaviorUntil=0L
+    private var behavior=CatBehavior.IDLE
     private var receiverRegistered=false
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -47,42 +49,50 @@ class PetOverlayService : Service() {
         override fun run() {
             val view=petView ?: return
             val state=PetState.snapshot(this@PetOverlayService)
-            view.mood=state.mood
-            view.isSleeping=state.sleeping
             val now=SystemClock.uptimeMillis()
-            if (!state.sleeping) {
-                if (now>=nextWanderAt) {
-                    val b=movementBounds()
-                    targetX=Random.nextInt(0,b.first+1).toFloat()
-                    targetY=Random.nextInt(dp(72),b.second+1).toFloat()
-                    val pause = when (state.mood) {
-                        CatMood.EXCITED -> 2_500L
-                        CatMood.CURIOUS -> 4_500L
-                        CatMood.BORED -> 9_000L
-                        else -> 6_000L
-                    }
-                    nextWanderAt=now+Random.nextLong(pause,pause+3_500L)
+
+            if (now>=behaviorUntil) {
+                behavior=CatBehaviorBrain.choose(state)
+                behaviorUntil=now+Random.nextLong(behavior.minDurationMs,behavior.maxDurationMs)
+                if (behavior.moves) {
+                    chooseMovementTarget()
+                } else {
+                    targetX=x
+                    targetY=y
                 }
+                PetState.setBehavior(this@PetOverlayService,behavior)
+            }
+
+            view.mood=state.mood
+            view.behavior=behavior
+            view.isSleeping=state.sleeping
+
+            if (behavior.moves && !state.sleeping) {
+                if (now>=nextWanderAt) chooseMovementTarget()
                 val dx=targetX-x
                 val dy=targetY-y
                 view.isWalking=(abs(dx)+abs(dy))>dp(5).toFloat()
-                val pace=when (state.mood) {
-                    CatMood.EXCITED -> 0.060f
-                    CatMood.CURIOUS -> 0.043f
-                    CatMood.BORED -> 0.024f
-                    else -> 0.035f
+                val moodFactor=when (state.mood) {
+                    CatMood.EXCITED -> 1.22f
+                    CatMood.CURIOUS -> 1.08f
+                    CatMood.BORED -> 0.78f
+                    else -> 1f
                 }
+                val pace=behavior.speed*moodFactor
                 x+=dx*pace
                 y+=dy*pace
                 if (abs(targetX-x)<1f) x=targetX
                 if (abs(targetY-y)<1f) y=targetY
                 updatePosition()
-                if (now>=nextMoodAt) {
-                    PetState.autonomousMood(this@PetOverlayService)
-                    nextMoodAt=now+Random.nextLong(12_000L,24_000L)
-                }
             } else {
                 view.isWalking=false
+                targetX=x
+                targetY=y
+            }
+
+            if (now>=nextMoodAt && !state.sleeping) {
+                PetState.autonomousMood(this@PetOverlayService)
+                nextMoodAt=now+Random.nextLong(12_000L,24_000L)
             }
             view.invalidate()
             handler.postDelayed(this,33L)
@@ -145,7 +155,18 @@ class PetOverlayService : Service() {
             onPet={
                 animatePet()
                 PetState.act(this@PetOverlayService,"pet")
+                behavior=CatBehavior.PURR
+                behaviorUntil=SystemClock.uptimeMillis()+2_200L
+                PetState.setBehavior(this@PetOverlayService,behavior)
                 nextMoodAt=SystemClock.uptimeMillis()+10_000L
+            }
+            onDoubleTap={
+                animatePlay()
+                PetState.act(this@PetOverlayService,"play")
+                behavior=CatBehavior.PLAY
+                behaviorUntil=SystemClock.uptimeMillis()+3_200L
+                chooseMovementTarget()
+                PetState.setBehavior(this@PetOverlayService,behavior)
             }
             onOpenPanel={
                 startActivity(Intent(this@PetOverlayService,MainActivity::class.java)
@@ -162,6 +183,13 @@ class PetOverlayService : Service() {
             handler.removeCallbacks(frameLoop); handler.post(frameLoop)
         } catch (_: SecurityException) { stopSelf() }
         catch (_: WindowManager.BadTokenException) { stopSelf() }
+    }
+
+    private fun chooseMovementTarget() {
+        val bounds=movementBounds()
+        targetX=Random.nextInt(0,bounds.first+1).toFloat()
+        targetY=Random.nextInt(dp(72),bounds.second+1).toFloat()
+        nextWanderAt=SystemClock.uptimeMillis()+Random.nextLong(2_000L,5_500L)
     }
 
     private fun moveBy(dx: Float,dy: Float) {

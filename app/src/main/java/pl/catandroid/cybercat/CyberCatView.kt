@@ -21,9 +21,11 @@ import kotlin.math.sin
 
 class CyberCatView(context: Context) : View(context) {
     var mood: CatMood = CatMood.CALM
+    var behavior: CatBehavior = CatBehavior.IDLE
     var isWalking: Boolean = false
     var isSleeping: Boolean = false
     var onPet: (() -> Unit)? = null
+    var onDoubleTap: (() -> Unit)? = null
     var onOpenPanel: (() -> Unit)? = null
     var onDrag: ((Float, Float) -> Unit)? = null
 
@@ -36,9 +38,15 @@ class CyberCatView(context: Context) : View(context) {
     }.getOrNull()
     private val handler = Handler(Looper.getMainLooper())
     private var hopUntil = 0L
+    private var lastTapAt = 0L
 
     fun animatePet() {
         hopUntil = SystemClock.uptimeMillis() + 620L
+        invalidate()
+    }
+
+    fun animatePlay() {
+        hopUntil = SystemClock.uptimeMillis() + 1_400L
         invalidate()
     }
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -57,22 +65,94 @@ class CyberCatView(context: Context) : View(context) {
         val now = SystemClock.uptimeMillis()
         val phase = now / 1000.0
         val hop = if (now < hopUntil) -abs(sin((hopUntil - now) / 620.0 * Math.PI)).toFloat() * 8f else 0f
-        val bob = when {
-            isSleeping -> (sin(phase * 1.65) * 0.8).toFloat()
-            isWalking -> (sin(phase * 10.5) * 4.2).toFloat()
-            else -> (sin(phase * 2.6) * 1.6).toFloat()
+        val bob = when (behavior) {
+            CatBehavior.PLAY -> (sin(phase * 9.5) * 5.5).toFloat()
+            CatBehavior.SNEAK -> (sin(phase * 4.0) * 1.2).toFloat()
+            CatBehavior.STRETCH -> (sin(phase * 2.1) * 1.8).toFloat()
+            CatBehavior.GROOM -> (sin(phase * 5.2) * 1.0).toFloat()
+            CatBehavior.NAP, CatBehavior.REST -> (sin(phase * 1.35) * 0.7).toFloat()
+            else -> if (isWalking) (sin(phase * 10.5) * 4.2).toFloat()
+                else (sin(phase * 2.6) * 1.6).toFloat()
+        }
+
+        val tilt = when (behavior) {
+            CatBehavior.SNEAK -> 3.2f
+            CatBehavior.OBSERVE -> (sin(phase * 1.25) * 2.5).toFloat()
+            CatBehavior.GROOM -> (sin(phase * 5.2) * 5.0).toFloat()
+            CatBehavior.STRETCH -> -2.5f
+            else -> 0f
         }
 
         canvas.save()
         canvas.scale(width / 180f, height / 180f)
         canvas.translate(0f, bob + hop)
-        val breathing = if (isSleeping) 1f + (sin(phase * 1.65) * 0.018).toFloat()
-            else 1f + (sin(phase * 2.1) * 0.009).toFloat()
-        canvas.scale(1f, breathing, 90f, 145f)
+        canvas.rotate(tilt, 90f, 145f)
+        val breathe = when (behavior) {
+            CatBehavior.NAP, CatBehavior.REST -> 1f + (sin(phase * 1.35) * 0.022).toFloat()
+            CatBehavior.STRETCH -> 1f + (sin(phase * 1.8) * 0.018).toFloat()
+            else -> 1f + (sin(phase * 2.1) * 0.009).toFloat()
+        }
+        val widthScale = if (behavior == CatBehavior.STRETCH) 1.045f else 1f
+        canvas.scale(widthScale, breathe, 90f, 145f)
 
         val bitmap = spriteSheet
         if (bitmap != null) drawSpriteFrame(canvas, bitmap) else drawProceduralFallback(canvas, phase)
+        drawBehaviorAccent(canvas, phase)
         canvas.restore()
+    }
+
+    private fun drawBehaviorAccent(canvas: Canvas, phase: Double) {
+        when (behavior) {
+            CatBehavior.GROOM -> {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2.4f
+                p.color = 0xFF35E9F8.toInt()
+                canvas.drawArc(RectF(127f, 42f, 145f, 62f), 210f, 260f, false, p)
+                canvas.drawCircle(148f, 45f, 2.5f, fill(0xFFFF48D8.toInt()))
+            }
+            CatBehavior.OBSERVE -> {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2f
+                p.color = 0xFF35E9F8.toInt()
+                canvas.drawCircle(148f, 70f, 5f, p)
+                canvas.drawLine(152f, 74f, 157f, 79f, p)
+            }
+            CatBehavior.STRETCH -> {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2f
+                p.color = 0xFFFF48D8.toInt()
+                canvas.drawArc(RectF(28f, 123f, 47f, 143f), 190f, 150f, false, p)
+                canvas.drawArc(RectF(133f, 123f, 152f, 143f), 200f, 150f, false, p)
+            }
+            CatBehavior.PLAY -> {
+                val pulse = 3f + (sin(phase * 8.0) * 2f).toFloat()
+                canvas.drawCircle(146f, 37f, pulse, fill(0xFFFFD166.toInt()))
+                canvas.drawCircle(34f, 54f, 2.5f, fill(0xFF35E9F8.toInt()))
+            }
+            CatBehavior.PURR -> {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2f
+                p.color = 0xFF35E9F8.toInt()
+                val pulse = (sin(phase * 5.0) * 2.5f).toFloat()
+                canvas.drawArc(RectF(18f, 80f - pulse, 28f, 104f + pulse), 270f, 180f, false, p)
+                canvas.drawArc(RectF(152f, 80f - pulse, 162f, 104f + pulse), 90f, 180f, false, p)
+            }
+            CatBehavior.NAP -> {
+                p.color = 0xFF35E9F8.toInt()
+                p.textSize = 13f
+                p.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                canvas.drawText("z", 143f, 36f, p)
+                canvas.drawText("z", 153f, 25f, p)
+            }
+            CatBehavior.SNIFF -> {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2f
+                p.color = 0xFFFFD166.toInt()
+                canvas.drawCircle(151f, 91f, 3f, p)
+                canvas.drawCircle(158f, 83f, 2f, p)
+            }
+            else -> Unit
+        }
     }
 
     private fun drawSpriteFrame(canvas: Canvas, bitmap: Bitmap) {
@@ -247,7 +327,17 @@ class CyberCatView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPressTask)
-                if (!moved && !longPressed) { onPet?.invoke(); performClick() }
+                if (!moved && !longPressed) {
+                    val now = SystemClock.uptimeMillis()
+                    if (lastTapAt > 0L && now - lastTapAt <= 320L) {
+                        lastTapAt = 0L
+                        onDoubleTap?.invoke()
+                    } else {
+                        lastTapAt = now
+                        onPet?.invoke()
+                    }
+                    performClick()
+                }
                 return true
             }
             MotionEvent.ACTION_CANCEL -> { handler.removeCallbacks(longPressTask); return true }

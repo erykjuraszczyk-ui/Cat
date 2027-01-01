@@ -74,7 +74,7 @@ class MainActivity : Activity() {
         val hero=card()
         statusText=label("Kotek jest wyłączony",16f,Color.WHITE)
         statusText.typeface=Typeface.DEFAULT_BOLD
-        moodText=label("Nastrój: Spokój",14f,0xFF35E9F8.toInt())
+        moodText=label("Nastrój: Spokój • Zachowanie: Odpoczywa",14f,0xFF35E9F8.toInt())
         needsText=label("",13f,0xFFD6E0EE.toInt())
         hero.addView(statusText); hero.addView(moodText,marginTop(8))
         hero.addView(needsText,marginTop(10)); column.addView(hero,marginBottom(14))
@@ -110,9 +110,9 @@ class MainActivity : Activity() {
             }
         }
         column.addView(spinner,marginBottom(16))
-        val note=label("Wskazówka: przeciągnij kotka, aby go przenieść. Dotknięcie to głaskanie, a dłuższe przytrzymanie otwiera ten panel. Kotek zatrzymuje animacje po wygaszeniu ekranu.",12f,0xFF8797AE.toInt())
+        val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij, aby pogłaskać; stuknij dwa razy, aby rozpocząć zabawę; przytrzymaj, aby otworzyć panel. Kotek sam wybiera zachowania i zatrzymuje animacje po wygaszeniu ekranu.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("MVP 0.1.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("MVP 0.3.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -150,7 +150,7 @@ class MainActivity : Activity() {
         if (!::statusText.isInitialized) return
         val s=PetState.snapshot(this)
         statusText.text=if (Settings.canDrawOverlays(this)) "Gotowy do spaceru po ekranie" else "Czeka na zgodę na nakładkę"
-        moodText.text="Nastrój: " + s.mood.title
+        moodText.text="Nastrój: " + s.mood.title + " • Zachowanie: " + s.behavior.title
         needsText.text="Głód  " + bar(s.hunger) + "   Energia  " + bar(100-s.energy) +
             "\nRadość  " + bar(100-s.happiness) + "   Więź  " + bar(100-s.affection)
     }

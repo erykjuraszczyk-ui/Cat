@@ -5,7 +5,9 @@ Natywny, offline'owy wirtualny cyber-kotek dla Androida. Pierwszy cel sprzętowy
 ## MVP
 - Nakładka TYPE_APPLICATION_OVERLAY nad innymi aplikacjami, uruchamiana ręcznie przez użytkownika.
 - Przeciąganie kotka palcem i autonomiczne, łagodne wędrówki po ekranie.
-- 16 emocji wybieranych z arkusza sprite 4×4 (jeśli dodano asset); płynne podskakiwanie, oddech i tempo wędrówki zależne od nastroju.
+- 16 emocji, atlas sprite-sheet 4×4 (opcjonalny asset) i bezpieczny wektorowy renderer zapasowy.
+- Osobny silnik zachowań: spacer, skradanie, zabawa, węszenie, obserwowanie, mycie futerka, przeciąganie, mruczenie, odpoczynek i drzemka.
+- Gesty: pojedyncze dotknięcie = głaskanie, podwójne dotknięcie = zabawa, długie przytrzymanie = panel.
 - Karmienie, głaskanie, zabawa i odpoczynek; zapis potrzeb i nastroju lokalnie.
 - Powiadomienie usługi z akcją zatrzymania; długie przytrzymanie kotka otwiera panel.
 - Brak internetu, mikrofonu, śledzenia ekranu i Accessibility Service.
@@ -31,6 +33,6 @@ Android wymaga ręcznego przyznania SYSTEM_ALERT_WINDOW. Nakładka ma ograniczon
 Po instalacji sprawdź zachowanie w Game Space, przy wygaszonym ekranie i po zmianie trybu oszczędzania baterii. Kotek zatrzymuje animacje, gdy ekran jest wyłączony. Nie wymusza wyłączenia optymalizacji baterii ani autostartu.
 
 ## Stan projektu
-MVP 0.2 dodaje renderer sprite-sheet 4×4. Umieść plik app/src/main/assets/cyber_cat_emotions.webp (768×768 px, 4×4 komórki), aby włączyć grafiki emocji; bez assetu działa wektorowy renderer zapasowy. Klatka zależy od CatMood.ordinal, a ruch ma osobną animację oddechu, kołysania i podskoku. Pełny rig łap i ogona oraz testy na fizycznym REDMAGIC 7 pozostają kolejnym zadaniem.
+MVP 0.3 dodaje niezależny od emocji silnik zachowań i oszczędniejszy zapis stanu. MVP 0.2 dodaje renderer sprite-sheet 4×4. Umieść plik app/src/main/assets/cyber_cat_emotions.webp (768×768 px, 4×4 komórki), aby włączyć grafiki emocji; bez assetu działa wektorowy renderer zapasowy. Klatka zależy od CatMood.ordinal, a ruch ma osobną animację oddechu, kołysania i podskoku. Ruch ciała jest nadal animowany transformacjami całego sprite'a; osobny rig łap i ogona oraz testy na fizycznym REDMAGIC 7 pozostają kolejnym zadaniem.
 
 Kod: MIT. Prawa do ilustracji referencyjnych pozostają przy ich właścicielu; nie są dystrybuowane w tym repozytorium.
