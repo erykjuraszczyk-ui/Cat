@@ -20,6 +20,8 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 
+enum class CatTouchZone { HEAD, BODY, PAW, TAIL }
+
 class CyberCatView(context: Context) : View(context) {
     var mood: CatMood = CatMood.CALM
     var behavior: CatBehavior = CatBehavior.IDLE
@@ -27,6 +29,7 @@ class CyberCatView(context: Context) : View(context) {
     var isSleeping = false
     var lookDirection = 0f
     var onPet: (() -> Unit)? = null
+    var onTouchZone: ((CatTouchZone) -> Unit)? = null
     var onDoubleTap: (() -> Unit)? = null
     var onOpenPanel: (() -> Unit)? = null
     var onDrag: ((Float, Float) -> Unit)? = null
@@ -53,13 +56,15 @@ class CyberCatView(context: Context) : View(context) {
     private var lastTapAt = 0L
     private var pendingTap = false
     private var hopUntil = 0L
+    private var tailFlickUntil = 0L
+    private var downZone = CatTouchZone.HEAD
     private var nextBlinkAt = SystemClock.uptimeMillis() + Random.nextLong(2_800L, 5_200L)
     private var blinkUntil = 0L
 
     private val tapTask = Runnable {
         if (pendingTap) {
             pendingTap = false
-            onPet?.invoke()
+            if (onTouchZone != null) onTouchZone?.invoke(downZone) else onPet?.invoke()
         }
     }
     private val longPressTask = Runnable {
@@ -81,6 +86,11 @@ class CyberCatView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun animateTailFlick() {
+        tailFlickUntil = SystemClock.uptimeMillis() + 850L
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val now = SystemClock.uptimeMillis()
@@ -95,6 +105,7 @@ class CyberCatView(context: Context) : View(context) {
         } else 0f
         val gaitSpeed = when (behavior) {
             CatBehavior.PLAY -> 13.5
+            CatBehavior.CHASE -> 16.0
             CatBehavior.SNEAK -> 5.0
             else -> 9.0
         }
@@ -148,7 +159,7 @@ class CyberCatView(context: Context) : View(context) {
                 else if (behavior == CatBehavior.STRETCH) 1.5f else legLift(t, Math.PI, true)
             drawLeg(canvas, 79f, 122f, leftAngle, 31f, 7.5f, true, leftLift)
             drawLeg(canvas, 101f, 122f, rightAngle, 31f, 7.5f, true, rightLift)
-            drawHead(canvas, t)
+            drawHead(canvas, t, blinking)
         }
         drawBehaviorAccents(canvas, t)
         canvas.restore()
@@ -161,12 +172,13 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun gaitActive(): Boolean =
-        isWalking || behavior == CatBehavior.PLAY || behavior == CatBehavior.SNEAK
+        isWalking || behavior == CatBehavior.PLAY || behavior == CatBehavior.CHASE || behavior == CatBehavior.SNEAK
 
     private fun legAngle(time: Double, phase: Double, front: Boolean): Float {
         val amplitude = when {
             !gaitActive() -> 1.4
             behavior == CatBehavior.PLAY -> 30.0
+            behavior == CatBehavior.CHASE -> 35.0
             behavior == CatBehavior.SNEAK -> 10.0
             else -> 22.0
         }
@@ -179,6 +191,7 @@ class CyberCatView(context: Context) : View(context) {
         val wave = sin(time * gaitSpeed() + phase).toFloat()
         val liftAmplitude = when {
             behavior == CatBehavior.PLAY -> if (front) 12f else 9f
+            behavior == CatBehavior.CHASE -> if (front) 16f else 11f
             behavior == CatBehavior.SNEAK -> if (front) 3.5f else 2.5f
             else -> if (front) 8.5f else 6.5f
         }
@@ -186,15 +199,20 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun drawTail(canvas: Canvas, time: Double) {
+        val tailFlicking = SystemClock.uptimeMillis() < tailFlickUntil
         val speed = when {
+            tailFlicking -> 8.5
             mood == CatMood.ANGRY -> 5.8
+            behavior == CatBehavior.CHASE -> 5.6
             behavior == CatBehavior.PLAY -> 4.9
             mood == CatMood.EXCITED || mood == CatMood.JOY || mood == CatMood.LOVE -> 3.8
             mood == CatMood.SLEEPY -> 0.9
             else -> 2.3
         }
         val amplitude = when {
+            tailFlicking -> 20f
             mood == CatMood.ANGRY -> 17f
+            behavior == CatBehavior.CHASE -> 16f
             behavior == CatBehavior.PLAY -> 15f
             mood == CatMood.EXCITED || mood == CatMood.JOY || mood == CatMood.LOVE -> 12f
             mood == CatMood.FEAR -> 2.5f
@@ -347,7 +365,7 @@ class CyberCatView(context: Context) : View(context) {
         canvas.restore()
     }
 
-    private fun drawHead(canvas: Canvas, time: Double) {
+    private fun drawHead(canvas: Canvas, time: Double, blinking: Boolean) {
         val curiosityTilt = if (mood == CatMood.CURIOUS || behavior == CatBehavior.OBSERVE) {
             4f * sin(time * 1.4).toFloat()
         } else 0f
@@ -498,6 +516,11 @@ class CyberCatView(context: Context) : View(context) {
                 val pulse = 3f + (sin(time * 8.0) * 2f).toFloat()
                 canvas.drawCircle(150f, 35f, pulse, fill(0xFFFFD166.toInt()))
             }
+            CatBehavior.CHASE -> {
+                val pulse = 4f + (sin(time * 12.0) * 2f).toFloat()
+                canvas.drawCircle(148f, 42f, pulse, fill(0xFFFFE58A.toInt()))
+                canvas.drawCircle(148f, 42f, pulse + 4f, stroke(0xFF35E9F8.toInt(), 1.4f))
+            }
             CatBehavior.PURR -> {
                 val pulse = (sin(time * 5.0) * 2.5f).toFloat()
                 canvas.drawArc(RectF(17f, 80f - pulse, 28f, 104f + pulse), 270f, 180f, false, stroke(0xFF35E9F8.toInt(), 2f))
@@ -548,11 +571,24 @@ class CyberCatView(context: Context) : View(context) {
         return paint
     }
 
+    private fun touchZoneAt(localX: Float, localY: Float): CatTouchZone {
+        val scale = if (width > 0) 180f / width.toFloat() else 1f
+        val px = localX * scale
+        val py = localY * scale
+        return when {
+            px >= 132f && py >= 78f -> CatTouchZone.TAIL
+            py >= 132f -> CatTouchZone.PAW
+            py >= 88f -> CatTouchZone.BODY
+            else -> CatTouchZone.HEAD
+        }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.rawX
                 downY = event.rawY
+                downZone = touchZoneAt(event.x, event.y)
                 lastX = downX
                 lastY = downY
                 moved = false

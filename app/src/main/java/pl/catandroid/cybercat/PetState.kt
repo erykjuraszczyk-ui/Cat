@@ -114,6 +114,17 @@ object PetState {
                 .putInt("happiness", (happiness + 12).coerceAtMost(100))
                 .putString("mood", CatMood.EXCITED.name)
                 .putString("behavior", CatBehavior.PLAY.name)
+            "tickle" -> edit
+                .putInt("happiness", (happiness + 8).coerceAtMost(100))
+                .putInt("affection", (affection + 2).coerceAtMost(100))
+                .putString("mood", CatMood.JOY.name)
+                .putString("behavior", CatBehavior.PLAY.name)
+            "chase" -> edit
+                .putInt("hunger", (hunger + 4).coerceAtMost(100))
+                .putInt("energy", (energy - 8).coerceAtLeast(0))
+                .putInt("happiness", (happiness + 14).coerceAtMost(100))
+                .putString("mood", CatMood.EXCITED.name)
+                .putString("behavior", CatBehavior.CHASE.name)
             "sleep" -> {
                 val asleep = !p.getBoolean("sleeping", false)
                 edit.putBoolean("sleeping", asleep)

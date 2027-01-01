@@ -13,6 +13,7 @@ enum class CatBehavior(
     WANDER("Spaceruje", 5_000L, 9_000L, true, 0.035f),
     SNEAK("Skrada się", 3_000L, 5_000L, true, 0.018f),
     PLAY("Bawi się", 2_500L, 4_500L, true, 0.060f),
+    CHASE("Goni światełko", 8_000L, 12_000L, true, 0.085f),
     SNIFF("Węszy", 3_000L, 5_500L, true, 0.022f),
     OBSERVE("Obserwuje", 2_500L, 5_000L, false, 0f),
     GROOM("Myje futerko", 3_000L, 5_000L, false, 0f),

@@ -36,6 +36,13 @@ class PetOverlayService : Service() {
     private var nextMoodAt=0L
     private var behaviorUntil=0L
     private var previousSleepingState: Boolean? = null
+    private var dotView: LightDotView? = null
+    private var dotParams: WindowManager.LayoutParams? = null
+    private var dotX = 0f
+    private var dotY = 0f
+    private var dotTargetX = 0f
+    private var dotTargetY = 0f
+    private var chaseUntil = 0L
     private var behavior=CatBehavior.IDLE
     private var receiverRegistered=false
 
@@ -48,13 +55,12 @@ class PetOverlayService : Service() {
 
     private val frameLoop = object : Runnable {
         override fun run() {
-            val view=petView ?: return
-            val state=PetState.snapshot(this@PetOverlayService)
-            val now=SystemClock.uptimeMillis()
+            val view = petView ?: return
+            val state = PetState.snapshot(this@PetOverlayService)
+            val now = SystemClock.uptimeMillis()
             val wasSleeping = previousSleepingState
             previousSleepingState = state.sleeping
 
-            // A short stretch is the first action after waking up.
             if (wasSleeping == true && !state.sleeping) {
                 behavior = CatBehavior.STRETCH
                 behaviorUntil = now + 2_650L
@@ -63,52 +69,62 @@ class PetOverlayService : Service() {
                 PetState.setBehavior(this@PetOverlayService, behavior)
             }
 
-            if (now>=behaviorUntil) {
-                behavior=CatBehaviorBrain.choose(state)
-                behaviorUntil=now+Random.nextLong(behavior.minDurationMs,behavior.maxDurationMs)
-                if (behavior.moves) {
-                    chooseMovementTarget()
-                } else {
-                    targetX=x
-                    targetY=y
-                }
-                PetState.setBehavior(this@PetOverlayService,behavior)
+            if (behavior == CatBehavior.CHASE && (state.sleeping || now >= chaseUntil)) {
+                hideChaseDot()
+                behavior = if (state.sleeping) CatBehavior.NAP else CatBehavior.IDLE
+                behaviorUntil = now + 1_000L
+                targetX = x
+                targetY = y
+                PetState.setBehavior(this@PetOverlayService, behavior)
             }
 
-            view.mood=state.mood
-            view.behavior=behavior
-            view.isSleeping=state.sleeping
+            if (now >= behaviorUntil) {
+                behavior = CatBehaviorBrain.choose(state)
+                behaviorUntil = now + Random.nextLong(behavior.minDurationMs, behavior.maxDurationMs)
+                if (behavior.moves) chooseMovementTarget() else {
+                    targetX = x
+                    targetY = y
+                }
+                PetState.setBehavior(this@PetOverlayService, behavior)
+            }
 
-            if (behavior.moves && !state.sleeping) {
-                if (now>=nextWanderAt) chooseMovementTarget()
-                val dx=targetX-x
-                val dy=targetY-y
-                view.isWalking=(abs(dx)+abs(dy))>dp(5).toFloat()
-                val moodFactor=when (state.mood) {
+            view.mood = state.mood
+            view.behavior = behavior
+            view.isSleeping = state.sleeping
+
+            if (behavior == CatBehavior.CHASE && !state.sleeping) {
+                updateChaseGame(view)
+            } else if (behavior.moves && !state.sleeping) {
+                if (now >= nextWanderAt) chooseMovementTarget()
+                val dx = targetX - x
+                val dy = targetY - y
+                view.isWalking = (abs(dx) + abs(dy)) > dp(5).toFloat()
+                val moodFactor = when (state.mood) {
                     CatMood.EXCITED -> 1.22f
                     CatMood.CURIOUS -> 1.08f
                     CatMood.BORED -> 0.78f
                     else -> 1f
                 }
-                val pace=behavior.speed*moodFactor
+                val pace = behavior.speed * moodFactor
                 if (abs(dx) > dp(1).toFloat()) view.lookDirection = if (dx > 0f) 1f else -1f
-                x+=dx*pace
-                y+=dy*pace
-                if (abs(targetX-x)<1f) x=targetX
-                if (abs(targetY-y)<1f) y=targetY
+                x += dx * pace
+                y += dy * pace
+                if (abs(targetX - x) < 1f) x = targetX
+                if (abs(targetY - y) < 1f) y = targetY
                 updatePosition()
             } else {
-                view.isWalking=false
-                targetX=x
-                targetY=y
+                view.isWalking = false
+                targetX = x
+                targetY = y
             }
 
-            if (now>=nextMoodAt && !state.sleeping) {
+            if (now >= nextMoodAt && !state.sleeping && behavior != CatBehavior.CHASE) {
                 PetState.autonomousMood(this@PetOverlayService)
-                nextMoodAt=now+Random.nextLong(12_000L,24_000L)
+                nextMoodAt = now + Random.nextLong(12_000L, 24_000L)
             }
+            dotView?.invalidate()
             view.invalidate()
-            handler.postDelayed(this,33L)
+            handler.postDelayed(this, 33L)
         }
     }
 
@@ -165,22 +181,35 @@ class PetOverlayService : Service() {
         val view=CyberCatView(this).apply {
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
             contentDescription="Cyber Kotek. Dotknij, aby pogłaskać. Przytrzymaj, aby otworzyć panel."
-            onPet={
-                animatePet()
-                PetState.act(this@PetOverlayService,"pet")
-                behavior=CatBehavior.PURR
-                behaviorUntil=SystemClock.uptimeMillis()+2_200L
-                PetState.setBehavior(this@PetOverlayService,behavior)
-                nextMoodAt=SystemClock.uptimeMillis()+10_000L
+            onTouchZone = { zone ->
+                when (zone) {
+                    CatTouchZone.HEAD -> {
+                        animatePet()
+                        PetState.act(this@PetOverlayService, "pet")
+                        behavior = CatBehavior.PURR
+                        behaviorUntil = SystemClock.uptimeMillis() + 2_200L
+                        PetState.setBehavior(this@PetOverlayService, behavior)
+                    }
+                    CatTouchZone.BODY -> {
+                        animatePet()
+                        PetState.act(this@PetOverlayService, "tickle")
+                        PetState.setMood(this@PetOverlayService, CatMood.JOY)
+                        behavior = CatBehavior.PLAY
+                        behaviorUntil = SystemClock.uptimeMillis() + 1_900L
+                        PetState.setBehavior(this@PetOverlayService, behavior)
+                    }
+                    CatTouchZone.PAW -> startChaseGame()
+                    CatTouchZone.TAIL -> {
+                        animateTailFlick()
+                        PetState.setMood(this@PetOverlayService, CatMood.SURPRISED)
+                        behavior = CatBehavior.OBSERVE
+                        behaviorUntil = SystemClock.uptimeMillis() + 1_250L
+                        PetState.setBehavior(this@PetOverlayService, behavior)
+                    }
+                }
+                nextMoodAt = SystemClock.uptimeMillis() + 10_000L
             }
-            onDoubleTap={
-                animatePlay()
-                PetState.act(this@PetOverlayService,"play")
-                behavior=CatBehavior.PLAY
-                behaviorUntil=SystemClock.uptimeMillis()+3_200L
-                chooseMovementTarget()
-                PetState.setBehavior(this@PetOverlayService,behavior)
-            }
+            onDoubleTap = { startChaseGame() }
             onOpenPanel={
                 startActivity(Intent(this@PetOverlayService,MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -196,6 +225,128 @@ class PetOverlayService : Service() {
             handler.removeCallbacks(frameLoop); handler.post(frameLoop)
         } catch (_: SecurityException) { stopSelf() }
         catch (_: WindowManager.BadTokenException) { stopSelf() }
+    }
+
+    private fun startChaseGame() {
+        val state = PetState.snapshot(this)
+        if (state.sleeping) return
+        val now = SystemClock.uptimeMillis()
+        PetState.act(this, "chase")
+        PetState.setMood(this, CatMood.EXCITED)
+        behavior = CatBehavior.CHASE
+        behaviorUntil = now + CHASE_DURATION_MS
+        chaseUntil = behaviorUntil
+        nextMoodAt = chaseUntil + 1_000L
+
+        val bounds = movementBounds()
+        dotX = (x + dp(CAT_SIZE_DP / 2)).coerceIn(dp(24).toFloat(), (resources.displayMetrics.widthPixels - dp(24)).toFloat())
+        dotY = (y + dp(CAT_SIZE_DP / 2)).coerceIn(dp(80).toFloat(), (resources.displayMetrics.heightPixels - dp(100)).toFloat())
+        ensureChaseDot()
+        chooseChaseDotTarget()
+        petView?.apply {
+            mood = CatMood.EXCITED
+            behavior = CatBehavior.CHASE
+            isWalking = true
+            animatePlay()
+        }
+        targetX = (dotX - dp(CAT_SIZE_DP / 2)).coerceIn(0f, bounds.first.toFloat())
+        targetY = (dotY - dp(CAT_SIZE_DP / 2)).coerceIn(dp(24).toFloat(), bounds.second.toFloat())
+        PetState.setBehavior(this, behavior)
+    }
+
+    private fun ensureChaseDot() {
+        if (dotView != null) return
+        val size = dp(DOT_SIZE_DP)
+        val layout = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dotX.toInt()
+            y = dotY.toInt()
+            title = "Cyber Kotek — światełko"
+        }
+        val view = LightDotView(this)
+        try {
+            wm.addView(view, layout)
+            dotView = view
+            dotParams = layout
+        } catch (_: SecurityException) {
+            dotView = null
+            dotParams = null
+        } catch (_: WindowManager.BadTokenException) {
+            dotView = null
+            dotParams = null
+        }
+    }
+
+    private fun chooseChaseDotTarget() {
+        val metrics = resources.displayMetrics
+        val minX = dp(26)
+        val maxX = (metrics.widthPixels - dp(26)).coerceAtLeast(minX)
+        val minY = dp(92)
+        val maxY = (metrics.heightPixels - dp(112)).coerceAtLeast(minY)
+        dotTargetX = Random.nextInt(minX, maxX + 1).toFloat()
+        dotTargetY = Random.nextInt(minY, maxY + 1).toFloat()
+    }
+
+    private fun updateChaseGame(view: CyberCatView) {
+        if (dotView == null) ensureChaseDot()
+        if (dotView == null) {
+            behavior = CatBehavior.PLAY
+            behaviorUntil = SystemClock.uptimeMillis() + 1_800L
+            return
+        }
+
+        dotX += (dotTargetX - dotX) * DOT_DRIFT_FACTOR
+        dotY += (dotTargetY - dotY) * DOT_DRIFT_FACTOR
+        updateChaseDotPosition()
+
+        val bounds = movementBounds()
+        targetX = (dotX - dp(CAT_SIZE_DP / 2)).coerceIn(0f, bounds.first.toFloat())
+        targetY = (dotY - dp(CAT_SIZE_DP / 2)).coerceIn(dp(24).toFloat(), bounds.second.toFloat())
+        val dx = targetX - x
+        val dy = targetY - y
+        val distance = abs(dx) + abs(dy)
+        view.isWalking = distance > dp(5).toFloat()
+        if (abs(dx) > dp(1).toFloat()) view.lookDirection = if (dx > 0f) 1f else -1f
+
+        if (distance < dp(48).toFloat()) {
+            view.animatePlay()
+            chooseChaseDotTarget()
+        }
+
+        x += dx * CHASE_CAT_PACE
+        y += dy * CHASE_CAT_PACE
+        if (abs(targetX - x) < 1f) x = targetX
+        if (abs(targetY - y) < 1f) y = targetY
+        updatePosition()
+    }
+
+    private fun updateChaseDotPosition() {
+        val layout = dotParams ?: return
+        val nx = dotX.toInt()
+        val ny = dotY.toInt()
+        if (layout.x == nx && layout.y == ny) return
+        layout.x = nx
+        layout.y = ny
+        try {
+            dotView?.let { wm.updateViewLayout(it, layout) }
+        } catch (_: IllegalArgumentException) {
+            hideChaseDot()
+        }
+    }
+
+    private fun hideChaseDot() {
+        dotView?.let {
+            try { wm.removeView(it) } catch (_: IllegalArgumentException) { }
+        }
+        dotView = null
+        dotParams = null
+        chaseUntil = 0L
     }
 
     private fun chooseMovementTarget() {
@@ -244,6 +395,7 @@ class PetOverlayService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if (receiverRegistered) try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) { }
+        hideChaseDot()
         petView?.let { try { wm.removeView(it) } catch (_: IllegalArgumentException) { } }
         petView=null; params=null
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -255,6 +407,10 @@ class PetOverlayService : Service() {
     companion object {
         const val ACTION_STOP="pl.catandroid.cybercat.STOP_PET"
         private const val CAT_SIZE_DP = 196
+        private const val DOT_SIZE_DP = 26
+        private const val CHASE_DURATION_MS = 11_000L
+        private const val DOT_DRIFT_FACTOR = 0.025f
+        private const val CHASE_CAT_PACE = 0.075f
         private const val CHANNEL_ID="cyber_cat_service"
         private const val NOTIFICATION_ID=7001
     }

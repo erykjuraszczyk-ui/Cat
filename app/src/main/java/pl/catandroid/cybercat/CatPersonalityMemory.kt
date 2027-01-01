@@ -51,11 +51,15 @@ object CatPersonalityMemory {
                 value("confidence", current.confidence, 2)
                 edit.putInt("pet_count", current.petCount + 1)
             }
-            "play" -> {
+            "play", "chase" -> {
                 value("playfulness", current.playfulness, 4)
                 value("curiosity", current.curiosity, 2)
                 value("independence", current.independence, 1)
                 edit.putInt("play_count", current.playCount + 1)
+            }
+            "tickle" -> {
+                value("playfulness", current.playfulness, 2)
+                value("trust", current.trust, 1)
             }
         }
         edit.apply()
