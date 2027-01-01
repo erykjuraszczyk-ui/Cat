@@ -307,6 +307,10 @@ class CyberCatView(context: Context) : View(context) {
         val groomTilt = if (behavior == CatBehavior.GROOM) 2f * sin(time * 5.5).toFloat() else 0f
         canvas.save()
         canvas.rotate(curiosityTilt + directionTilt + groomTilt, 90f, 112f)
+        // The previous head filled almost the entire 180x180 canvas and hid the chest
+        // and front paws. Scale only the head layer so the body remains readable.
+        canvas.scale(0.82f, 0.82f, 90f, 88f)
+        canvas.translate(0f, (sin(time * 1.8) * 1.25).toFloat())
         val heads = headAtlas
         if (heads != null) {
             val w = heads.width / 4
@@ -318,28 +322,41 @@ class CyberCatView(context: Context) : View(context) {
             dst.set(25f + shift, 3f, 155f + shift, 132f)
             canvas.drawBitmap(heads, src, dst, bitmapPaint)
         } else {
-            drawVectorHead(canvas)
+            drawVectorHead(canvas, time)
             drawVectorFace(canvas, time)
             drawVectorMoodAccent(canvas)
         }
         canvas.restore()
     }
 
-    private fun drawVectorHead(canvas: Canvas) {
+    private fun drawVectorHead(canvas: Canvas, time: Double) {
+        val earWave = (sin(time * 2.15) * 2.4f).toFloat()
+        val leftEarTilt = earWave + if (mood == CatMood.CURIOUS) -5f else 0f
+        val rightEarTilt = -earWave + if (mood == CatMood.FEAR) 5f else 0f
         val leftEar = Path().apply { moveTo(39f, 61f); lineTo(44f, 3f); lineTo(85f, 44f); close() }
         val rightEar = Path().apply { moveTo(95f, 44f); lineTo(138f, 3f); lineTo(143f, 62f); close() }
+
+        // Ears move independently: small listening twitches, not a rigid helmet.
+        canvas.save()
+        canvas.rotate(leftEarTilt, 60f, 47f)
         canvas.drawPath(leftEar, fill(0xFF26344A.toInt()))
         canvas.drawPath(leftEar, stroke(0xFF35E9F8.toInt(), 3.5f))
         canvas.drawPath(
             Path().apply { moveTo(49f, 44f); lineTo(47f, 15f); lineTo(72f, 43f); close() },
             fill(0xFF12AFC8.toInt())
         )
+        canvas.restore()
+
+        canvas.save()
+        canvas.rotate(rightEarTilt, 122f, 47f)
         canvas.drawPath(rightEar, fill(0xFF30233F.toInt()))
         canvas.drawPath(rightEar, stroke(0xFFFF4AD9.toInt(), 3.5f))
         canvas.drawPath(
             Path().apply { moveTo(109f, 43f); lineTo(135f, 15f); lineTo(132f, 47f); close() },
             fill(0xFFB72C9F.toInt())
         )
+        canvas.restore()
+
         val headRect = RectF(27f, 25f, 153f, 140f)
         paint.shader = LinearGradient(
             42f, 30f, 135f, 140f,
