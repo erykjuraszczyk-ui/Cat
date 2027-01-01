@@ -41,6 +41,17 @@ object CatWorldAutonomy {
         return (fresh.ifEmpty { candidates }).random()
     }
 
+    fun isEnabled(context: Context): Boolean =
+        context.getSharedPreferences("cyber_cat_world", Context.MODE_PRIVATE)
+            .getBoolean("autonomy_enabled", true)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences("cyber_cat_world", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("autonomy_enabled", enabled)
+            .apply()
+    }
+
     fun nextIntervalMs(state: PetState.Snapshot): Long = when {
         state.sleeping -> Random.nextLong(4 * MINUTE_MS, 7 * MINUTE_MS)
         state.hunger >= 80 || state.energy <= 20 ->

@@ -89,7 +89,8 @@ class PetOverlayService : Service() {
             val wasSleeping = previousSleepingState
             previousSleepingState = state.sleeping
 
-            if (now >= nextWorldVisitAt && !hideSeekActive && behavior != CatBehavior.CHASE) {
+            if (CatWorldAutonomy.isEnabled(this@PetOverlayService) &&
+                now >= nextWorldVisitAt && !hideSeekActive && behavior != CatBehavior.CHASE) {
                 val destination = CatWorldAutonomy.chooseNextSpot(state, CatWorldMemory.lastSpot(this@PetOverlayService))
                 CatWorldMemory.recordAutonomousVisit(this@PetOverlayService, destination)
                 nextWorldVisitAt = now + CatWorldAutonomy.nextIntervalMs(state)

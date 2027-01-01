@@ -96,7 +96,7 @@ class CatWorldView(context: Context) : View(context) {
             canvas.drawCircle(155f + i * 14f, 28f, 1.2f + pulse, fill(0x8835E9F8.toInt()))
         }
         canvas.drawText("CYBER CAT WORLD", 18f, 28f, textPaint(0xFFB5D9EA.toInt(), 9f, true))
-        canvas.drawText("EXPLORE / 1.7", 278f, 28f, textPaint(0xFF8A9BB4.toInt(), 8f, false))
+        canvas.drawText("EXPLORE / 1.8", 278f, 28f, textPaint(0xFF8A9BB4.toInt(), 8f, false))
     }
 
     private fun drawNavigation(canvas: Canvas) {

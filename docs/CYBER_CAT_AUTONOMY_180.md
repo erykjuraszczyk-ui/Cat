@@ -11,6 +11,9 @@ Usługa kotka uruchamia planowanie samodzielnych wypraw w istniejącej pętli dz
 ## Rozdzielenie pamięci
 Samodzielne wyprawy są liczone osobno od ręcznych odwiedzin, ale obie grupy wpływają na ulubione lokacje i obiekty. Planowanie nie zmienia głodu, energii, snu ani licznika interakcji użytkownika.
 
+## Sterowanie
+Przełącznik **AUTONOMIA** w karcie Cyber Cat World włącza lub wyłącza samodzielne wyprawy. Wyłączenie nie zatrzymuje nakładki ani ręcznych interakcji.
+
 ## Powrót do świata
 Ostatni automatycznie wybrany pokój i obiekt są zapisywane lokalnie. Po otwarciu panelu scena synchronizuje się z ostatnią samodzielną wyprawą i ustawia kotka przy wybranym punkcie.
 

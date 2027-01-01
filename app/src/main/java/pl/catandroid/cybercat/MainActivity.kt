@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var placesText: TextView
     private lateinit var worldSummaryText: TextView
     private lateinit var worldView: CatWorldView
+    private lateinit var autonomyButton: Button
     private lateinit var profileDetailsText: TextView
     private lateinit var historyText: TextView
     private var pendingStart=false
@@ -161,6 +162,17 @@ class MainActivity : Activity() {
             "Przełącz lokację paskiem u góry: Sypialnia, Pokój zabaw lub Ogród. Kotek płynnie przechodzi między scenami. Dotykaj przedmiotów, aby karmić, odpoczywać, bawić się, gonić motyla i poznawać zapachy kwiatów.",
             11f,0xFF71859F.toInt()
         ),marginTop(6))
+        autonomyButton = button("",0xFF17394A.toInt()) {
+            val enabled = !CatWorldAutonomy.isEnabled(this)
+            CatWorldAutonomy.setEnabled(this, enabled)
+            refreshDashboard()
+            Toast.makeText(
+                this,
+                if (enabled) "Samodzielne wyprawy włączone." else "Samodzielne wyprawy wyłączone.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        worldCard.addView(autonomyButton,marginTop(10))
         column.addView(worldCard,marginBottom(14))
 
         val profileCard = card()
@@ -234,7 +246,7 @@ class MainActivity : Activity() {
         column.addView(spinner,marginBottom(16))
         val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc, aby wywołać inną reakcję. Kotek potrafi też rozglądać się, stukać łapką i podskakiwać zależnie od temperamentu. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("VERSION 1.7.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 1.8.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -356,6 +368,11 @@ class MainActivity : Activity() {
             worldView.focusOnSpot(CatWorldMemory.lastSpot(this))
         }
         worldSummaryText.text = CatWorldMemory.summary(this)
+        autonomyButton.text = if (CatWorldAutonomy.isEnabled(this)) {
+            "✦ AUTONOMIA: WŁĄCZONA"
+        } else {
+            "Ⅱ AUTONOMIA: WYŁĄCZONA"
+        }
         dialogueText.text = "„" + CatDialogue.message(s) + "”"
         personalityText.text = "Charakter: " + profile.archetype() + " • " + profile.bondTitle()
         profileDetailsText.text =
