@@ -46,6 +46,19 @@ class PetOverlayService : Service() {
     private var chaseUntil = 0L
     private var behavior=CatBehavior.IDLE
     private var receiverRegistered=false
+    private var dashboardReceiverRegistered=false
+    private var hasSavedPosition=false
+
+    private val dashboardReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                ACTION_DASHBOARD_VISIBLE -> hidePetOverlay()
+                ACTION_DASHBOARD_HIDDEN -> {
+                    if (Settings.canDrawOverlays(this@PetOverlayService)) addOverlay()
+                }
+            }
+        }
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -150,13 +163,34 @@ class PetOverlayService : Service() {
         if (Build.VERSION.SDK_INT>=33) registerReceiver(screenReceiver,filter,Context.RECEIVER_NOT_EXPORTED)
         else { @Suppress("DEPRECATION") registerReceiver(screenReceiver,filter) }
         receiverRegistered=true
+
+        val dashboardFilter = IntentFilter().apply {
+            addAction(ACTION_DASHBOARD_VISIBLE)
+            addAction(ACTION_DASHBOARD_HIDDEN)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(dashboardReceiver, dashboardFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(dashboardReceiver, dashboardFilter)
+        }
+        dashboardReceiverRegistered = true
+
+        val uiPrefs = getSharedPreferences(PREFS_UI, Context.MODE_PRIVATE)
+        hasSavedPosition = uiPrefs.contains(KEY_CAT_X) && uiPrefs.contains(KEY_CAT_Y)
+        if (hasSavedPosition) {
+            x = uiPrefs.getFloat(KEY_CAT_X, dp(12).toFloat())
+            y = uiPrefs.getFloat(KEY_CAT_Y, dp(150).toFloat())
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action==ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
         startAsForeground()
-        addOverlay()
+        val uiPrefs = getSharedPreferences(PREFS_UI, MODE_PRIVATE)
+        uiPrefs.edit().putBoolean(KEY_SERVICE_RUNNING, true).apply()
+        if (uiPrefs.getBoolean(KEY_DASHBOARD_VISIBLE, false)) hidePetOverlay() else addOverlay()
         return START_STICKY
     }
 
@@ -187,7 +221,10 @@ class PetOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity=Gravity.TOP or Gravity.START
-            x=dp(12); y=dp(150); alpha=1f; title="Cyber Kotek"
+            val bounds = movementBounds()
+            x = if (hasSavedPosition) x.toInt().coerceIn(0, bounds.first) else dp(12)
+            y = if (hasSavedPosition) y.toInt().coerceIn(dp(24), bounds.second) else dp(150)
+            alpha=1f; title="Cyber Kotek"
         }
         val view=CyberCatView(this).apply {
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -232,6 +269,8 @@ class PetOverlayService : Service() {
             wm.addView(view,layout)
             petView=view; params=layout
             x=layout.x.toFloat(); y=layout.y.toFloat(); targetX=x; targetY=y
+            hasSavedPosition = true
+            saveOverlayPosition()
             nextWanderAt=SystemClock.uptimeMillis()+1_800L
             nextMoodAt=SystemClock.uptimeMillis()+9_000L
             handler.removeCallbacks(frameLoop); handler.post(frameLoop)
@@ -354,6 +393,25 @@ class PetOverlayService : Service() {
         }
     }
 
+    private fun saveOverlayPosition() {
+        if (!hasSavedPosition) return
+        getSharedPreferences(PREFS_UI, MODE_PRIVATE).edit()
+            .putFloat(KEY_CAT_X, x)
+            .putFloat(KEY_CAT_Y, y)
+            .apply()
+    }
+
+    private fun hidePetOverlay() {
+        handler.removeCallbacks(frameLoop)
+        hideChaseDot()
+        saveOverlayPosition()
+        petView?.let {
+            try { wm.removeView(it) } catch (_: IllegalArgumentException) { }
+        }
+        petView = null
+        params = null
+    }
+
     private fun hideChaseDot() {
         dotView?.let {
             try { wm.removeView(it) } catch (_: IllegalArgumentException) { }
@@ -409,9 +467,13 @@ class PetOverlayService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if (receiverRegistered) try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) { }
+        if (dashboardReceiverRegistered) try { unregisterReceiver(dashboardReceiver) } catch (_: IllegalArgumentException) { }
+        saveOverlayPosition()
         hideChaseDot()
         petView?.let { try { wm.removeView(it) } catch (_: IllegalArgumentException) { } }
         petView=null; params=null
+        getSharedPreferences(PREFS_UI, MODE_PRIVATE).edit()
+            .putBoolean(KEY_SERVICE_RUNNING, false).apply()
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
@@ -420,6 +482,13 @@ class PetOverlayService : Service() {
 
     companion object {
         const val ACTION_STOP="pl.catandroid.cybercat.STOP_PET"
+        const val ACTION_DASHBOARD_VISIBLE="pl.catandroid.cybercat.DASHBOARD_VISIBLE"
+        const val ACTION_DASHBOARD_HIDDEN="pl.catandroid.cybercat.DASHBOARD_HIDDEN"
+        const val PREFS_UI="cyber_cat_ui"
+        const val KEY_DASHBOARD_VISIBLE="dashboard_visible"
+        const val KEY_SERVICE_RUNNING="service_running"
+        private const val KEY_CAT_X="cat_overlay_x"
+        private const val KEY_CAT_Y="cat_overlay_y"
         private const val CAT_SIZE_DP = 196
         private const val DOT_SIZE_DP = 26
         private const val CHASE_DURATION_MS = 11_000L

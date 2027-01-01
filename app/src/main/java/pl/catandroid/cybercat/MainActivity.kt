@@ -48,6 +48,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        publishDashboardVisibility(true)
         if (pendingStart) {
             pendingStart=false
             if (Settings.canDrawOverlays(this)) startPetService()
@@ -58,6 +59,22 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() { uiHandler.removeCallbacks(refreshTask); super.onPause() }
+
+    override fun onStop() {
+        publishDashboardVisibility(false)
+        super.onStop()
+    }
+
+    private fun publishDashboardVisibility(visible: Boolean) {
+        getSharedPreferences(PetOverlayService.PREFS_UI, MODE_PRIVATE).edit()
+            .putBoolean(PetOverlayService.KEY_DASHBOARD_VISIBLE, visible)
+            .apply()
+        sendBroadcast(
+            Intent(if (visible) PetOverlayService.ACTION_DASHBOARD_VISIBLE
+                   else PetOverlayService.ACTION_DASHBOARD_HIDDEN)
+                .setPackage(packageName)
+        )
+    }
 
     private fun buildDashboard() {
         val scroll=ScrollView(this).apply { setBackgroundColor(Color.rgb(8,13,24)) }
@@ -139,7 +156,7 @@ class MainActivity : Activity() {
             }
         }
         column.addView(spinner,marginBottom(16))
-        val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij, aby pogłaskać; stuknij dwa razy, aby rozpocząć zabawę; przytrzymaj, aby otworzyć panel. Kotek sam wybiera zachowania i zatrzymuje animacje po wygaszeniu ekranu.",12f,0xFF8797AE.toInt())
+        val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij głowy, tułowia, łapy lub ogona, aby wywołać różne reakcje. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel. Kiedy panel jest otwarty, kotek chowa się, aby nie zasłaniać przycisków; po wyjściu wraca na poprzednie miejsce.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
         column.addView(label("VERSION 1.0.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
@@ -178,7 +195,15 @@ class MainActivity : Activity() {
     private fun refreshDashboard() {
         if (!::statusText.isInitialized) return
         val s=PetState.snapshot(this)
-        statusText.text=if (Settings.canDrawOverlays(this)) "Gotowy do spaceru po ekranie" else "Czeka na zgodę na nakładkę"
+        val uiPrefs = getSharedPreferences(PetOverlayService.PREFS_UI, MODE_PRIVATE)
+        val serviceRunning = uiPrefs.getBoolean(PetOverlayService.KEY_SERVICE_RUNNING, false)
+        val dashboardVisible = uiPrefs.getBoolean(PetOverlayService.KEY_DASHBOARD_VISIBLE, true)
+        statusText.text = when {
+            !Settings.canDrawOverlays(this) -> "Czeka na zgodę na nakładkę"
+            !serviceRunning -> "Kotek odpoczywa — uruchom go, gdy będziesz gotowy"
+            dashboardVisible -> "Kotek aktywny — schowany na czas panelu"
+            else -> "Kotek spaceruje po ekranie"
+        }
         moodText.text="Nastrój: " + s.mood.title + " • Zachowanie: " + s.behavior.title
         needsText.text="Głód  " + bar(s.hunger) + "   Energia  " + bar(100-s.energy) +
             "\nRadość  " + bar(100-s.happiness) + "   Więź  " + bar(100-s.affection)
