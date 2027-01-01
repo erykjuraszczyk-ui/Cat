@@ -1,14 +1,18 @@
 package pl.catandroid.cybercat
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -17,12 +21,26 @@ import kotlin.math.sin
 
 class CyberCatView(context: Context) : View(context) {
     var mood: CatMood = CatMood.CALM
+    var isWalking: Boolean = false
+    var isSleeping: Boolean = false
     var onPet: (() -> Unit)? = null
     var onOpenPanel: (() -> Unit)? = null
     var onDrag: ((Float, Float) -> Unit)? = null
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val sourceRect = Rect()
+    private val destinationRect = RectF()
+    private val spriteSheet: Bitmap? = runCatching {
+        context.assets.open("cyber_cat_emotions.webp").use { BitmapFactory.decodeStream(it) }
+    }.getOrNull()
     private val handler = Handler(Looper.getMainLooper())
+    private var hopUntil = 0L
+
+    fun animatePet() {
+        hopUntil = SystemClock.uptimeMillis() + 620L
+        invalidate()
+    }
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
@@ -36,16 +54,48 @@ class CyberCatView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val phase = System.currentTimeMillis() / 1000.0
+        val now = SystemClock.uptimeMillis()
+        val phase = now / 1000.0
+        val hop = if (now < hopUntil) -abs(sin((hopUntil - now) / 620.0 * Math.PI)).toFloat() * 8f else 0f
+        val bob = when {
+            isSleeping -> (sin(phase * 1.65) * 0.8).toFloat()
+            isWalking -> (sin(phase * 10.5) * 4.2).toFloat()
+            else -> (sin(phase * 2.6) * 1.6).toFloat()
+        }
+
         canvas.save()
         canvas.scale(width / 180f, height / 180f)
-        canvas.translate(0f, if (mood == CatMood.SLEEPY) 1f else (sin(phase * 3.2) * 2.2).toFloat())
+        canvas.translate(0f, bob + hop)
+        val breathing = if (isSleeping) 1f + (sin(phase * 1.65) * 0.018).toFloat()
+            else 1f + (sin(phase * 2.1) * 0.009).toFloat()
+        canvas.scale(1f, breathing, 90f, 145f)
+
+        val bitmap = spriteSheet
+        if (bitmap != null) drawSpriteFrame(canvas, bitmap) else drawProceduralFallback(canvas, phase)
+        canvas.restore()
+    }
+
+    private fun drawSpriteFrame(canvas: Canvas, bitmap: Bitmap) {
+        val cellWidth = bitmap.width / 4
+        val cellHeight = bitmap.height / 4
+        val column = mood.ordinal % 4
+        val row = mood.ordinal / 4
+        sourceRect.set(
+            column * cellWidth,
+            row * cellHeight,
+            (column + 1) * cellWidth,
+            (row + 1) * cellHeight
+        )
+        destinationRect.set(1f, 1f, 179f, 179f)
+        canvas.drawBitmap(bitmap, sourceRect, destinationRect, spritePaint)
+    }
+
+    private fun drawProceduralFallback(canvas: Canvas, phase: Double) {
         drawTail(canvas, phase)
         drawBody(canvas)
         drawHead(canvas)
         drawFace(canvas, phase)
         drawAccent(canvas)
-        canvas.restore()
     }
 
     private fun fill(color: Int): Paint {

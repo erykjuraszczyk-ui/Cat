@@ -48,16 +48,32 @@ class PetOverlayService : Service() {
             val view=petView ?: return
             val state=PetState.snapshot(this@PetOverlayService)
             view.mood=state.mood
+            view.isSleeping=state.sleeping
             val now=SystemClock.uptimeMillis()
             if (!state.sleeping) {
                 if (now>=nextWanderAt) {
                     val b=movementBounds()
                     targetX=Random.nextInt(0,b.first+1).toFloat()
                     targetY=Random.nextInt(dp(72),b.second+1).toFloat()
-                    nextWanderAt=now+Random.nextLong(3_800L,8_500L)
+                    val pause = when (state.mood) {
+                        CatMood.EXCITED -> 2_500L
+                        CatMood.CURIOUS -> 4_500L
+                        CatMood.BORED -> 9_000L
+                        else -> 6_000L
+                    }
+                    nextWanderAt=now+Random.nextLong(pause,pause+3_500L)
                 }
-                x+=(targetX-x)*0.035f
-                y+=(targetY-y)*0.035f
+                val dx=targetX-x
+                val dy=targetY-y
+                view.isWalking=(abs(dx)+abs(dy))>dp(5).toFloat()
+                val pace=when (state.mood) {
+                    CatMood.EXCITED -> 0.060f
+                    CatMood.CURIOUS -> 0.043f
+                    CatMood.BORED -> 0.024f
+                    else -> 0.035f
+                }
+                x+=dx*pace
+                y+=dy*pace
                 if (abs(targetX-x)<1f) x=targetX
                 if (abs(targetY-y)<1f) y=targetY
                 updatePosition()
@@ -65,6 +81,8 @@ class PetOverlayService : Service() {
                     PetState.autonomousMood(this@PetOverlayService)
                     nextMoodAt=now+Random.nextLong(12_000L,24_000L)
                 }
+            } else {
+                view.isWalking=false
             }
             view.invalidate()
             handler.postDelayed(this,33L)
@@ -125,6 +143,7 @@ class PetOverlayService : Service() {
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
             contentDescription="Cyber Kotek. Dotknij, aby pogłaskać. Przytrzymaj, aby otworzyć panel."
             onPet={
+                animatePet()
                 PetState.act(this@PetOverlayService,"pet")
                 nextMoodAt=SystemClock.uptimeMillis()+10_000L
             }

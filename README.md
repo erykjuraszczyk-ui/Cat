@@ -5,7 +5,7 @@ Natywny, offline'owy wirtualny cyber-kotek dla Androida. Pierwszy cel sprzętowy
 ## MVP
 - Nakładka TYPE_APPLICATION_OVERLAY nad innymi aplikacjami, uruchamiana ręcznie przez użytkownika.
 - Przeciąganie kotka palcem i autonomiczne, łagodne wędrówki po ekranie.
-- 16 stanów emocjonalnych z proceduralną mimiką, mruganiem, ruchem ogona i lekkim podskakiwaniem.
+- 16 emocji wybieranych z arkusza sprite 4×4 (jeśli dodano asset); płynne podskakiwanie, oddech i tempo wędrówki zależne od nastroju.
 - Karmienie, głaskanie, zabawa i odpoczynek; zapis potrzeb i nastroju lokalnie.
 - Powiadomienie usługi z akcją zatrzymania; długie przytrzymanie kotka otwiera panel.
 - Brak internetu, mikrofonu, śledzenia ekranu i Accessibility Service.
@@ -31,6 +31,6 @@ Android wymaga ręcznego przyznania SYSTEM_ALERT_WINDOW. Nakładka ma ograniczon
 Po instalacji sprawdź zachowanie w Game Space, przy wygaszonym ekranie i po zmianie trybu oszczędzania baterii. Kotek zatrzymuje animacje, gdy ekran jest wyłączony. Nie wymusza wyłączenia optymalizacji baterii ani autostartu.
 
 ## Stan projektu
-To działający szkielet MVP, nie gotowy produkt 1.0. Kotek jest rysowany wektorowo w kodzie; dostarczone plansze stanowiły referencję wyglądu, ale nie są jeszcze używane jako klatki animacji. Następny etap: sprite-sheet/rig z pełnymi klatkami, konfiguracja strefy ruchu i testy na fizycznym REDMAGIC 7.
+MVP 0.2 dodaje renderer sprite-sheet 4×4. Umieść plik app/src/main/assets/cyber_cat_emotions.webp (768×768 px, 4×4 komórki), aby włączyć grafiki emocji; bez assetu działa wektorowy renderer zapasowy. Klatka zależy od CatMood.ordinal, a ruch ma osobną animację oddechu, kołysania i podskoku. Pełny rig łap i ogona oraz testy na fizycznym REDMAGIC 7 pozostają kolejnym zadaniem.
 
 Kod: MIT. Prawa do ilustracji referencyjnych pozostają przy ich właścicielu; nie są dystrybuowane w tym repozytorium.
