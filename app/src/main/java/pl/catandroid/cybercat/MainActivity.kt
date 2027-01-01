@@ -30,6 +30,8 @@ class MainActivity : Activity() {
     private lateinit var needsText: TextView
     private lateinit var personalityText: TextView
     private lateinit var memoryText: TextView
+    private lateinit var profileDetailsText: TextView
+    private lateinit var historyText: TextView
     private var pendingStart=false
     private val uiHandler=Handler(Looper.getMainLooper())
     private val refreshTask=object:Runnable {
@@ -85,6 +87,26 @@ class MainActivity : Activity() {
         hero.addView(personalityText,marginTop(10))
         hero.addView(memoryText,marginTop(6))
         column.addView(hero,marginBottom(14))
+
+        val profileCard = card()
+        profileCard.addView(label("PROFIL CHARAKTERU",12f,0xFF8A9BB4.toInt()).apply {
+            typeface=Typeface.DEFAULT_BOLD
+        })
+        profileDetailsText = label("",13f,0xFFD6E0EE.toInt()).apply {
+            setPadding(0,dp(9),0,dp(12))
+        }
+        profileCard.addView(profileDetailsText)
+        profileCard.addView(label("OSTATNIE INTERAKCJE",12f,0xFF8A9BB4.toInt()).apply {
+            typeface=Typeface.DEFAULT_BOLD
+        },marginBottom(6))
+        historyText = label("Brak zapisanych interakcji.",12f,0xFF9AB0C8.toInt())
+        profileCard.addView(historyText,marginBottom(10))
+        profileCard.addView(button("WYCZYŚĆ HISTORIĘ",0xFF263044.toInt()) {
+            CatPersonalityMemory.clearHistory(this)
+            refreshDashboard()
+            Toast.makeText(this,"Historia interakcji wyczyszczona.",Toast.LENGTH_SHORT).show()
+        })
+        column.addView(profileCard,marginBottom(14))
 
         column.addView(button("▶  URUCHOM KOTKA",0xFF123D4B.toInt()) { requestOverlayAndStart() },marginBottom(8))
         column.addView(button("■  ZATRZYMAJ KOTKA",0xFF402235.toInt()) {
@@ -161,10 +183,30 @@ class MainActivity : Activity() {
         needsText.text="Głód  " + bar(s.hunger) + "   Energia  " + bar(100-s.energy) +
             "\nRadość  " + bar(100-s.happiness) + "   Więź  " + bar(100-s.affection)
         val profile = s.personality
-        personalityText.text = "Charakter: ciekawość " + profile.curiosity +
-            " • zabawa " + profile.playfulness + " • zaufanie " + profile.trust
+        personalityText.text = "Charakter: " + profile.archetype() + " • " + profile.bondTitle()
+        profileDetailsText.text =
+            "Ciekawość       " + bar(profile.curiosity) + "  " + profile.curiosity + "/100" +
+            "\nZabawa           " + bar(profile.playfulness) + "  " + profile.playfulness + "/100" +
+            "\nZaufanie         " + bar(profile.trust) + "  " + profile.trust + "/100" +
+            "\nPewność siebie   " + bar(profile.confidence) + "  " + profile.confidence + "/100" +
+            "\nSamodzielność    " + bar(profile.independence) + "  " + profile.independence + "/100"
         memoryText.text = "Pamięta: " + profile.petCount + " głaskań • " +
             profile.playCount + " zabaw • " + profile.feedCount + " posiłków"
+        val history = CatPersonalityMemory.recentHistory(this, 5)
+        historyText.text = if (history.isEmpty()) {
+            "Brak zapisanych interakcji. Pogłaszcz lub nakarm kotka, aby rozpocząć pamiętnik."
+        } else {
+            history.joinToString("\\n") { entry ->
+                val minutesAgo = ((System.currentTimeMillis() - entry.timestamp) / 60_000L).coerceAtLeast(0L)
+                val age = when {
+                    minutesAgo < 1L -> "teraz"
+                    minutesAgo < 60L -> "$minutesAgo min temu"
+                    minutesAgo < 1_440L -> "${minutesAgo / 60L} godz. temu"
+                    else -> "${minutesAgo / 1_440L} dni temu"
+                }
+                "• ${entry.title()} — $age"
+            }
+        }
     }
 
     private fun bar(value: Int): String {

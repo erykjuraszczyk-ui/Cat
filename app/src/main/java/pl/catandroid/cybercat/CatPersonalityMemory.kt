@@ -11,7 +11,22 @@ data class CatPersonality(
     val petCount: Int = 0,
     val playCount: Int = 0,
     val feedCount: Int = 0
-)
+) {
+    fun archetype(): String = when {
+        curiosity >= 70 && independence >= 65 -> "Samodzielny odkrywca"
+        playfulness >= 70 -> "Łowca zabaw"
+        trust >= 70 -> "Towarzyski mruczek"
+        confidence < 35 -> "Nieśmiały kociak"
+        else -> "Spokojny obserwator"
+    }
+
+    fun bondTitle(): String = when {
+        trust >= 85 -> "Silna więź"
+        trust >= 65 -> "Duże zaufanie"
+        trust >= 40 -> "Buduje zaufanie"
+        else -> "Dopiero się poznajecie"
+    }
+}
 
 object CatPersonalityMemory {
     private const val PREFS = "cyber_cat_personality"
@@ -35,8 +50,17 @@ object CatPersonalityMemory {
 
     fun record(context: Context, action: String) {
         val current = read(context)
-        val edit = prefs(context).edit()
-            .putLong("last_interaction_at", System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val p = prefs(context)
+        val previousHistory = p.getString("interaction_history", "").orEmpty()
+            .lineSequence()
+            .filter { it.isNotBlank() }
+            .toList()
+        val nextHistory = (previousHistory + "$now|$action").takeLast(MAX_HISTORY_ENTRIES)
+            .joinToString("\n")
+        val edit = p.edit()
+            .putLong("last_interaction_at", now)
+            .putString("interaction_history", nextHistory)
         fun value(key: String, old: Int, delta: Int) {
             edit.putInt(key, (old + delta).coerceIn(0, 100))
         }
@@ -66,6 +90,41 @@ object CatPersonalityMemory {
         edit.apply()
     }
 
+    data class Interaction(val action: String, val timestamp: Long) {
+        fun title(): String = when (action) {
+            "feed" -> "Nakarmiono kotka"
+            "pet" -> "Głaskanie"
+            "play" -> "Wspólna zabawa"
+            "tickle" -> "Łaskotanie"
+            "chase" -> "Polowanie na światełko"
+            "sleep" -> "Zmiana pory odpoczynku"
+            else -> "Interakcja"
+        }
+    }
+
+    fun recentHistory(context: Context, limit: Int = 6): List<Interaction> {
+        return prefs(context).getString("interaction_history", "").orEmpty()
+            .lineSequence()
+            .filter { it.isNotBlank() }
+            .mapNotNull { line ->
+                val separator = line.indexOf('|')
+                if (separator <= 0) null
+                else {
+                    val timestamp = line.substring(0, separator).toLongOrNull()
+                    val action = line.substring(separator + 1)
+                    if (timestamp == null || action.isBlank()) null
+                    else Interaction(action, timestamp)
+                }
+            }
+            .toList()
+            .takeLast(limit.coerceIn(0, MAX_HISTORY_ENTRIES))
+            .asReversed()
+    }
+
+    fun clearHistory(context: Context) {
+        prefs(context).edit().remove("interaction_history").apply()
+    }
+
     fun shouldInviteForPlay(context: Context, now: Long = System.currentTimeMillis()): Boolean {
         val p = prefs(context)
         if (!p.contains("last_interaction_at")) {
@@ -87,6 +146,7 @@ object CatPersonalityMemory {
         prefs(context).edit().clear().apply()
     }
 
+    private const val MAX_HISTORY_ENTRIES = 20
     private const val INVITE_IDLE_MS = 7L * 60L * 1000L
     private const val INVITE_COOLDOWN_MS = 25L * 60L * 1000L
 }
