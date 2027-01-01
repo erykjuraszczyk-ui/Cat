@@ -35,6 +35,7 @@ class PetOverlayService : Service() {
     private var nextWanderAt=0L
     private var nextMoodAt=0L
     private var behaviorUntil=0L
+    private var previousSleepingState: Boolean? = null
     private var behavior=CatBehavior.IDLE
     private var receiverRegistered=false
 
@@ -50,6 +51,17 @@ class PetOverlayService : Service() {
             val view=petView ?: return
             val state=PetState.snapshot(this@PetOverlayService)
             val now=SystemClock.uptimeMillis()
+            val wasSleeping = previousSleepingState
+            previousSleepingState = state.sleeping
+
+            // A short stretch is the first action after waking up.
+            if (wasSleeping == true && !state.sleeping) {
+                behavior = CatBehavior.STRETCH
+                behaviorUntil = now + 2_650L
+                targetX = x
+                targetY = y
+                PetState.setBehavior(this@PetOverlayService, behavior)
+            }
 
             if (now>=behaviorUntil) {
                 behavior=CatBehaviorBrain.choose(state)
