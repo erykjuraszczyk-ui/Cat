@@ -42,6 +42,7 @@ class PetOverlayService : Service() {
     private var dotY = 0f
     private var dotTargetX = 0f
     private var dotTargetY = 0f
+    private var dotOverlayUnavailable = false
     private var chaseUntil = 0L
     private var behavior=CatBehavior.IDLE
     private var receiverRegistered=false
@@ -182,6 +183,7 @@ class PetOverlayService : Service() {
             importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_YES
             contentDescription="Cyber Kotek. Dotknij, aby pogłaskać. Przytrzymaj, aby otworzyć panel."
             onTouchZone = { zone ->
+                if (behavior == CatBehavior.CHASE && zone != CatTouchZone.PAW) hideChaseDot()
                 when (zone) {
                     CatTouchZone.HEAD -> {
                         animatePet()
@@ -255,7 +257,7 @@ class PetOverlayService : Service() {
     }
 
     private fun ensureChaseDot() {
-        if (dotView != null) return
+        if (dotView != null || dotOverlayUnavailable) return
         val size = dp(DOT_SIZE_DP)
         val layout = WindowManager.LayoutParams(
             size,
@@ -277,9 +279,11 @@ class PetOverlayService : Service() {
         } catch (_: SecurityException) {
             dotView = null
             dotParams = null
+            dotOverlayUnavailable = true
         } catch (_: WindowManager.BadTokenException) {
             dotView = null
             dotParams = null
+            dotOverlayUnavailable = true
         }
     }
 
