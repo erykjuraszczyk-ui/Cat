@@ -79,6 +79,7 @@ class PetOverlayService : Service() {
                     else -> 1f
                 }
                 val pace=behavior.speed*moodFactor
+                if (abs(dx) > dp(1).toFloat()) view.lookDirection = if (dx > 0f) 1f else -1f
                 x+=dx*pace
                 y+=dy*pace
                 if (abs(targetX-x)<1f) x=targetX

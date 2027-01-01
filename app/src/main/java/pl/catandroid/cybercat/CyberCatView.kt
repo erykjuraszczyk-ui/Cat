@@ -22,23 +22,51 @@ import kotlin.math.sin
 class CyberCatView(context: Context) : View(context) {
     var mood: CatMood = CatMood.CALM
     var behavior: CatBehavior = CatBehavior.IDLE
-    var isWalking: Boolean = false
-    var isSleeping: Boolean = false
+    var isWalking = false
+    var isSleeping = false
+    var lookDirection = 0f
     var onPet: (() -> Unit)? = null
     var onDoubleTap: (() -> Unit)? = null
     var onOpenPanel: (() -> Unit)? = null
     var onDrag: ((Float, Float) -> Unit)? = null
 
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val sourceRect = Rect()
-    private val destinationRect = RectF()
-    private val spriteSheet: Bitmap? = runCatching {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val src = Rect()
+    private val dst = RectF()
+    private val headAtlas: Bitmap? = runCatching {
+        context.assets.open("cyber_cat_heads.webp").use { BitmapFactory.decodeStream(it) }
+    }.getOrNull()
+    private val oldAtlas: Bitmap? = runCatching {
         context.assets.open("cyber_cat_emotions.webp").use { BitmapFactory.decodeStream(it) }
     }.getOrNull()
+
     private val handler = Handler(Looper.getMainLooper())
-    private var hopUntil = 0L
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var moved = false
+    private var longPressed = false
     private var lastTapAt = 0L
+    private var pendingTap = false
+    private var hopUntil = 0L
+
+    private val tapTask = Runnable {
+        if (pendingTap) {
+            pendingTap = false
+            onPet?.invoke()
+        }
+    }
+    private val longPressTask = Runnable {
+        if (!moved) {
+            longPressed = true
+            handler.removeCallbacks(tapTask)
+            pendingTap = false
+            onOpenPanel?.invoke()
+        }
+    }
 
     fun animatePet() {
         hopUntil = SystemClock.uptimeMillis() + 620L
@@ -49,279 +77,389 @@ class CyberCatView(context: Context) : View(context) {
         hopUntil = SystemClock.uptimeMillis() + 1_400L
         invalidate()
     }
-    private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private var downX = 0f
-    private var downY = 0f
-    private var lastX = 0f
-    private var lastY = 0f
-    private var moved = false
-    private var longPressed = false
-    private val longPressTask = Runnable {
-        if (!moved) { longPressed = true; onOpenPanel?.invoke() }
-    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val now = SystemClock.uptimeMillis()
-        val phase = now / 1000.0
-        val hop = if (now < hopUntil) -abs(sin((hopUntil - now) / 620.0 * Math.PI)).toFloat() * 8f else 0f
-        val bob = when (behavior) {
-            CatBehavior.PLAY -> (sin(phase * 9.5) * 5.5).toFloat()
-            CatBehavior.SNEAK -> (sin(phase * 4.0) * 1.2).toFloat()
-            CatBehavior.STRETCH -> (sin(phase * 2.1) * 1.8).toFloat()
-            CatBehavior.GROOM -> (sin(phase * 5.2) * 1.0).toFloat()
-            CatBehavior.NAP, CatBehavior.REST -> (sin(phase * 1.35) * 0.7).toFloat()
-            else -> if (isWalking) (sin(phase * 10.5) * 4.2).toFloat()
-                else (sin(phase * 2.6) * 1.6).toFloat()
+        val t = now / 1000.0
+        val hop = if (now < hopUntil) {
+            -abs(sin((hopUntil - now) / 620.0 * Math.PI)).toFloat() * 8f
+        } else 0f
+        val gaitSpeed = when (behavior) {
+            CatBehavior.PLAY -> 13.5
+            CatBehavior.SNEAK -> 5.0
+            else -> 9.0
         }
-
-        val tilt = when (behavior) {
-            CatBehavior.SNEAK -> 3.2f
-            CatBehavior.OBSERVE -> (sin(phase * 1.25) * 2.5).toFloat()
-            CatBehavior.GROOM -> (sin(phase * 5.2) * 5.0).toFloat()
-            CatBehavior.STRETCH -> -2.5f
-            else -> 0f
+        val bob = when {
+            behavior == CatBehavior.NAP || behavior == CatBehavior.REST ->
+                (sin(t * 1.35) * 0.7).toFloat()
+            behavior == CatBehavior.PLAY -> (sin(t * 9.5) * 4.5).toFloat()
+            isWalking -> (sin(t * gaitSpeed) * 3.2).toFloat()
+            else -> (sin(t * 2.6) * 1.3).toFloat()
         }
 
         canvas.save()
         canvas.scale(width / 180f, height / 180f)
         canvas.translate(0f, bob + hop)
-        canvas.rotate(tilt, 90f, 145f)
-        val breathe = when (behavior) {
-            CatBehavior.NAP, CatBehavior.REST -> 1f + (sin(phase * 1.35) * 0.022).toFloat()
-            CatBehavior.STRETCH -> 1f + (sin(phase * 1.8) * 0.018).toFloat()
-            else -> 1f + (sin(phase * 2.1) * 0.009).toFloat()
-        }
-        val widthScale = if (behavior == CatBehavior.STRETCH) 1.045f else 1f
-        canvas.scale(widthScale, breathe, 90f, 145f)
+        if (behavior == CatBehavior.SNEAK) canvas.rotate(2.2f, 90f, 145f)
 
-        val bitmap = spriteSheet
-        if (bitmap != null) drawSpriteFrame(canvas, bitmap) else drawProceduralFallback(canvas, phase)
-        drawBehaviorAccent(canvas, phase)
+        drawTail(canvas, t)
+        drawLeg(canvas, 62f, 119f, legAngle(t, 0.0, false), 25f, 9.5f, false)
+        drawLeg(canvas, 118f, 119f, legAngle(t, Math.PI, false), 25f, 9.5f, false)
+        drawBody(canvas, t)
+
+        val grooming = behavior == CatBehavior.GROOM
+        val groomWave = (sin(t * 6.5) * 7f).toFloat()
+        val leftAngle = when {
+            grooming -> -40f + groomWave
+            behavior == CatBehavior.STRETCH -> -18f
+            else -> legAngle(t, 0.0, true)
+        }
+        val rightAngle = when {
+            grooming -> 34f - groomWave
+            behavior == CatBehavior.STRETCH -> 18f
+            else -> legAngle(t, Math.PI, true)
+        }
+        drawLeg(canvas, 79f, 122f, leftAngle, 31f, 7.5f, true)
+        drawLeg(canvas, 101f, 122f, rightAngle, 31f, 7.5f, true)
+        drawHead(canvas, t)
+        drawBehaviorAccents(canvas, t)
         canvas.restore()
     }
 
-    private fun drawBehaviorAccent(canvas: Canvas, phase: Double) {
-        when (behavior) {
-            CatBehavior.GROOM -> {
-                p.style = Paint.Style.STROKE
-                p.strokeWidth = 2.4f
-                p.color = 0xFF35E9F8.toInt()
-                canvas.drawArc(RectF(127f, 42f, 145f, 62f), 210f, 260f, false, p)
-                canvas.drawCircle(148f, 45f, 2.5f, fill(0xFFFF48D8.toInt()))
-            }
-            CatBehavior.OBSERVE -> {
-                p.style = Paint.Style.STROKE
-                p.strokeWidth = 2f
-                p.color = 0xFF35E9F8.toInt()
-                canvas.drawCircle(148f, 70f, 5f, p)
-                canvas.drawLine(152f, 74f, 157f, 79f, p)
-            }
-            CatBehavior.STRETCH -> {
-                p.style = Paint.Style.STROKE
-                p.strokeWidth = 2f
-                p.color = 0xFFFF48D8.toInt()
-                canvas.drawArc(RectF(28f, 123f, 47f, 143f), 190f, 150f, false, p)
-                canvas.drawArc(RectF(133f, 123f, 152f, 143f), 200f, 150f, false, p)
-            }
-            CatBehavior.PLAY -> {
-                val pulse = 3f + (sin(phase * 8.0) * 2f).toFloat()
-                canvas.drawCircle(146f, 37f, pulse, fill(0xFFFFD166.toInt()))
-                canvas.drawCircle(34f, 54f, 2.5f, fill(0xFF35E9F8.toInt()))
-            }
-            CatBehavior.PURR -> {
-                p.style = Paint.Style.STROKE
-                p.strokeWidth = 2f
-                p.color = 0xFF35E9F8.toInt()
-                val pulse = (sin(phase * 5.0) * 2.5f).toFloat()
-                canvas.drawArc(RectF(18f, 80f - pulse, 28f, 104f + pulse), 270f, 180f, false, p)
-                canvas.drawArc(RectF(152f, 80f - pulse, 162f, 104f + pulse), 90f, 180f, false, p)
-            }
-            CatBehavior.NAP -> {
-                p.color = 0xFF35E9F8.toInt()
-                p.textSize = 13f
-                p.typeface = android.graphics.Typeface.DEFAULT_BOLD
-                canvas.drawText("z", 143f, 36f, p)
-                canvas.drawText("z", 153f, 25f, p)
-            }
-            CatBehavior.SNIFF -> {
-                p.style = Paint.Style.STROKE
-                p.strokeWidth = 2f
-                p.color = 0xFFFFD166.toInt()
-                canvas.drawCircle(151f, 91f, 3f, p)
-                canvas.drawCircle(158f, 83f, 2f, p)
-            }
-            else -> Unit
+    private fun legAngle(time: Double, phase: Double, front: Boolean): Float {
+        val amplitude = when {
+            !isWalking -> 1.4
+            behavior == CatBehavior.PLAY -> 30.0
+            behavior == CatBehavior.SNEAK -> 10.0
+            else -> 22.0
         }
+        val offset = if (front) 0.0 else Math.PI
+        return (sin(time * if (behavior == CatBehavior.PLAY) 13.5 else 9.0 + phase + offset) * amplitude).toFloat()
     }
 
-    private fun drawSpriteFrame(canvas: Canvas, bitmap: Bitmap) {
-        val cellWidth = bitmap.width / 4
-        val cellHeight = bitmap.height / 4
-        val column = mood.ordinal % 4
-        val row = mood.ordinal / 4
-        sourceRect.set(
-            column * cellWidth,
-            row * cellHeight,
-            (column + 1) * cellWidth,
-            (row + 1) * cellHeight
-        )
-        destinationRect.set(1f, 1f, 179f, 179f)
-        canvas.drawBitmap(bitmap, sourceRect, destinationRect, spritePaint)
-    }
-
-    private fun drawProceduralFallback(canvas: Canvas, phase: Double) {
-        drawTail(canvas, phase)
-        drawBody(canvas)
-        drawHead(canvas)
-        drawFace(canvas, phase)
-        drawAccent(canvas)
-    }
-
-    private fun fill(color: Int): Paint {
-        p.shader = null; p.style = Paint.Style.FILL; p.color = color
-        p.strokeWidth = 1f; p.clearShadowLayer(); return p
-    }
-
-    private fun line(color: Int, width: Float): Paint {
-        p.shader = null; p.style = Paint.Style.STROKE; p.color = color
-        p.strokeWidth = width; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
-        p.clearShadowLayer(); return p
-    }
-
-    private fun drawTail(c: Canvas, phase: Double) {
-        val sway = (sin(phase * 2.1) * 5.0).toFloat()
+    private fun drawTail(canvas: Canvas, time: Double) {
+        val speed = if (mood == CatMood.ANGRY) 5.2 else 2.3
+        val amplitude = when (mood) {
+            CatMood.ANGRY -> 15f
+            CatMood.EXCITED, CatMood.JOY -> 11f
+            CatMood.FEAR -> 3f
+            CatMood.SLEEPY -> 2f
+            else -> 6f
+        }
+        val sway = (sin(time * speed) * amplitude).toFloat()
+        val droop = if (mood == CatMood.SLEEPY) 9f else 0f
         val path = Path().apply {
-            moveTo(126f, 132f)
-            cubicTo(159f, 142f, 173f + sway, 111f, 164f + sway, 91f)
-            cubicTo(158f, 74f, 139f, 79f, 144f, 96f)
+            moveTo(116f, 126f)
+            cubicTo(151f, 148f, 169f + sway, 113f, 151f + sway, 91f + droop)
+            cubicTo(139f + sway, 76f + droop, 129f, 91f + droop, 139f, 100f + droop)
         }
-        c.drawPath(path, line(0xFF080B14.toInt(), 14f))
-        p.shader = LinearGradient(126f, 132f, 170f, 82f,
-            intArrayOf(0xFF24E8F7.toInt(), 0xFF9B5BFF.toInt(), 0xFFFF36D8.toInt()),
-            null, Shader.TileMode.CLAMP)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 8f
-        p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
-        c.drawPath(path, p); p.shader = null
-        c.drawCircle(144f, 96f, 3f, fill(0xFF35E9F8.toInt()))
+        canvas.drawPath(path, stroke(0xFF080B14.toInt(), 14f))
+        paint.shader = LinearGradient(
+            116f, 126f, 164f + sway, 90f + droop,
+            intArrayOf(0xFF20DDF0.toInt(), 0xFF7659FF.toInt(), 0xFFFF39D5.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 8f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        canvas.drawPath(path, paint)
+        paint.shader = null
+
+        val p0 = 116f to 126f
+        val p1 = 151f to 148f
+        val p2 = (169f + sway) to 113f
+        val p3 = (151f + sway) to (91f + droop)
+        for (u in listOf(0.23, 0.43, 0.63, 0.82)) {
+            val point = cubicPoint(p0, p1, p2, p3, u)
+            canvas.drawCircle(point.first, point.second, 4f, fill(0xFF202A3A.toInt()))
+            canvas.drawCircle(point.first, point.second, 4f, stroke(0xFF36DFF2.toInt(), 1.4f))
+        }
+        canvas.drawCircle(139f, 100f + droop, 3f, fill(0xFFFF42D8.toInt()))
     }
 
-    private fun drawBody(c: Canvas) {
-        p.shader = LinearGradient(45f, 103f, 130f, 165f,
-            intArrayOf(0xFF343B4E.toInt(), 0xFF111827.toInt(), 0xFF080D17.toInt()),
-            null, Shader.TileMode.CLAMP)
-        c.drawOval(RectF(42f, 99f, 137f, 169f), p); p.shader = null
-        c.drawOval(RectF(42f, 99f, 137f, 169f), line(0xFF65748B.toInt(), 2.2f))
+    private fun cubicPoint(
+        p0: Pair<Float, Float>,
+        p1: Pair<Float, Float>,
+        p2: Pair<Float, Float>,
+        p3: Pair<Float, Float>,
+        u: Double
+    ): Pair<Float, Float> {
+        val t = 1.0 - u
+        val x = t*t*t*p0.first + 3*t*t*u*p1.first + 3*t*u*u*p2.first + u*u*u*p3.first
+        val y = t*t*t*p0.second + 3*t*t*u*p1.second + 3*t*u*u*p2.second + u*u*u*p3.second
+        return x.toFloat() to y.toFloat()
+    }
+
+    private fun drawBody(canvas: Canvas, time: Double) {
+        paint.shader = LinearGradient(
+            45f, 100f, 132f, 165f,
+            intArrayOf(0xFF384256.toInt(), 0xFF171E2D.toInt(), 0xFF080D17.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawOval(RectF(45f, 98f, 135f, 166f), paint)
+        paint.shader = null
+        canvas.drawOval(RectF(45f, 98f, 135f, 166f), stroke(0xFF68758B.toInt(), 2f))
+
         val chest = Path().apply {
-            moveTo(57f,109f); lineTo(90f,128f); lineTo(123f,109f)
-            lineTo(110f,145f); quadTo(90f,157f,70f,145f); close()
+            moveTo(56f, 106f)
+            lineTo(90f, 128f)
+            lineTo(124f, 106f)
+            lineTo(113f, 147f)
+            quadTo(90f, 158f, 67f, 147f)
+            close()
         }
-        c.drawPath(chest, fill(0xFF202A3A.toInt()))
-        c.drawPath(Path().apply { moveTo(70f,112f); lineTo(90f,129f); lineTo(110f,112f) },
-            line(0xFF25E6F4.toInt(), 4f))
-        c.drawRoundRect(RectF(47f,140f,76f,171f),12f,12f,fill(0xFF202A3A.toInt()))
-        c.drawRoundRect(RectF(104f,140f,133f,171f),12f,12f,fill(0xFF202A3A.toInt()))
-        c.drawRoundRect(RectF(47f,140f,76f,171f),12f,12f,line(0xFF58687D.toInt(),1.7f))
-        c.drawRoundRect(RectF(104f,140f,133f,171f),12f,12f,line(0xFF58687D.toInt(),1.7f))
-        c.drawRoundRect(RectF(54f,157f,84f,176f),9f,9f,fill(0xFF090D16.toInt()))
-        c.drawRoundRect(RectF(96f,157f,126f,176f),9f,9f,fill(0xFF090D16.toInt()))
-        c.drawLine(61f,148f,61f,164f,line(0xFF26DDF0.toInt(),2.4f))
-        c.drawLine(119f,148f,119f,164f,line(0xFFFF46D7.toInt(),2.4f))
-        listOf(61f,74f,106f,119f).forEach { c.drawCircle(it,172f,3.2f,fill(0xFF65748B.toInt())) }
+        canvas.drawPath(chest, fill(0xFF1E293A.toInt()))
+        canvas.drawPath(
+            Path().apply { moveTo(68f, 109f); lineTo(90f, 130f); lineTo(112f, 109f) },
+            stroke(0xFF25E6F4.toInt(), 4f)
+        )
+        canvas.drawLine(65f, 139f, 73f, 157f, stroke(0xFF22C8E6.toInt(), 2.2f))
+        canvas.drawLine(115f, 139f, 107f, 157f, stroke(0xFFFF43D7.toInt(), 2.2f))
+        canvas.drawCircle(90f, 143f + (sin(time * 2.0) * 1.1).toFloat(), 3f, fill(0xFF40F2FF.toInt()))
+        canvas.drawCircle(56f, 117f, 5.5f, fill(0xFF222D3F.toInt()))
+        canvas.drawCircle(124f, 117f, 5.5f, fill(0xFF222D3F.toInt()))
+        canvas.drawCircle(56f, 117f, 5.5f, stroke(0xFF63738C.toInt(), 1.5f))
+        canvas.drawCircle(124f, 117f, 5.5f, stroke(0xFF63738C.toInt(), 1.5f))
     }
 
-    private fun drawHead(c: Canvas) {
-        val leftEar = Path().apply { moveTo(43f,58f); lineTo(48f,7f); lineTo(82f,43f); close() }
-        val rightEar = Path().apply { moveTo(98f,43f); lineTo(135f,7f); lineTo(140f,61f); close() }
-        c.drawPath(leftEar,fill(0xFF101A29.toInt())); c.drawPath(leftEar,line(0xFF30E8F8.toInt(),3f))
-        c.drawPath(rightEar,fill(0xFF171426.toInt())); c.drawPath(rightEar,line(0xFFFF41D8.toInt(),3f))
-        c.drawPath(Path().apply { moveTo(52f,43f); lineTo(54f,18f); lineTo(72f,43f); close() },fill(0xFF10AFC7.toInt()))
-        c.drawPath(Path().apply { moveTo(111f,43f); lineTo(132f,18f); lineTo(133f,46f); close() },fill(0xFFB52D9D.toInt()))
-        p.shader = LinearGradient(44f,34f,135f,133f,
-            intArrayOf(0xFF3A4355.toInt(),0xFF1A2232.toInt(),0xFF080D17.toInt()),
-            null,Shader.TileMode.CLAMP)
-        c.drawOval(RectF(31f,30f,149f,137f),p); p.shader = null
-        c.drawOval(RectF(31f,30f,149f,137f),line(0xFF64738B.toInt(),2.1f))
-        c.drawArc(RectF(37f,48f,65f,100f),80f,210f,false,line(0xFF1DD9F1.toInt(),2f))
-        c.drawCircle(45f,104f,8f,line(0xFF25E7F5.toInt(),2.4f))
-        c.drawCircle(45f,104f,3f,fill(0xFF25E7F5.toInt()))
-        c.drawCircle(89f,39f,3f,fill(0xFF28E5F4.toInt()))
+    private fun drawLeg(
+        canvas: Canvas,
+        pivotX: Float,
+        pivotY: Float,
+        angle: Float,
+        length: Float,
+        width: Float,
+        front: Boolean
+    ) {
+        canvas.save()
+        canvas.rotate(angle, pivotX, pivotY)
+        val rect = RectF(pivotX - width, pivotY, pivotX + width, pivotY + length)
+        paint.shader = LinearGradient(
+            rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(0xFF394357.toInt(), 0xFF121B2A.toInt(), 0xFF080D17.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRoundRect(rect, width, width, paint)
+        paint.shader = null
+        canvas.drawRoundRect(rect, width, width, stroke(0xFF67758B.toInt(), 1.6f))
+
+        val paw = RectF(
+            pivotX - width - 3.5f, pivotY + length - 5f,
+            pivotX + width + 3.5f, pivotY + length + 9f
+        )
+        canvas.drawOval(paw, fill(0xFF101827.toInt()))
+        canvas.drawOval(paw, stroke(0xFF7A8798.toInt(), 1.5f))
+        val toeColor = if (front && pivotX < 90f) 0xFF25E6F4.toInt() else 0xFFFF48D8.toInt()
+        for (toe in -1..1) {
+            val tx = pivotX + toe * 4.2f
+            canvas.drawLine(tx, pivotY + length + 1f, tx, pivotY + length + 5.5f, stroke(toeColor, 1.1f))
+        }
+        if (front) {
+            val pulse = (sin(SystemClock.uptimeMillis() / 1000.0 * 3.0 + pivotX) * 0.5 + 0.5).toFloat()
+            val color = if (pivotX < 90f) 0xFF2DDFF0.toInt() else 0xFFFF44D5.toInt()
+            canvas.drawLine(
+                pivotX, pivotY + 5f, pivotX, pivotY + length - 10f,
+                stroke(color, 1.4f + pulse * 0.8f)
+            )
+        }
+        canvas.restore()
     }
 
-    private fun drawFace(c: Canvas, phase: Double) {
-        val closed = mood in setOf(CatMood.JOY,CatMood.CALM,CatMood.LOVE,CatMood.SLEEPY,CatMood.SHY)
-        val narrow = mood in setOf(CatMood.ANGRY,CatMood.DETERMINED,CatMood.BORED)
-        val blink = sin(phase * 0.72) > 0.985
+    private fun drawHead(canvas: Canvas, time: Double) {
+        val curiosityTilt = if (mood == CatMood.CURIOUS || behavior == CatBehavior.OBSERVE) {
+            4f * sin(time * 1.4).toFloat()
+        } else 0f
+        val directionTilt = lookDirection.coerceIn(-1f, 1f) * 2.5f
+        val groomTilt = if (behavior == CatBehavior.GROOM) 2f * sin(time * 5.5).toFloat() else 0f
+        canvas.save()
+        canvas.rotate(curiosityTilt + directionTilt + groomTilt, 90f, 112f)
+        val heads = headAtlas
+        if (heads != null) {
+            val w = heads.width / 4
+            val h = heads.height / 4
+            val col = mood.ordinal % 4
+            val row = mood.ordinal / 4
+            src.set(col * w, row * h, (col + 1) * w, (row + 1) * h)
+            val shift = lookDirection.coerceIn(-1f, 1f) * 2.5f
+            dst.set(25f + shift, 3f, 155f + shift, 132f)
+            canvas.drawBitmap(heads, src, dst, bitmapPaint)
+        } else {
+            drawVectorHead(canvas)
+            drawVectorFace(canvas, time)
+            drawVectorMoodAccent(canvas)
+        }
+        canvas.restore()
+    }
+
+    private fun drawVectorHead(canvas: Canvas) {
+        val leftEar = Path().apply { moveTo(43f, 58f); lineTo(48f, 7f); lineTo(82f, 43f); close() }
+        val rightEar = Path().apply { moveTo(98f, 43f); lineTo(135f, 7f); lineTo(140f, 61f); close() }
+        canvas.drawPath(leftEar, fill(0xFF101A29.toInt()))
+        canvas.drawPath(leftEar, stroke(0xFF30E8F8.toInt(), 3f))
+        canvas.drawPath(rightEar, fill(0xFF171426.toInt()))
+        canvas.drawPath(rightEar, stroke(0xFFFF41D8.toInt(), 3f))
+        paint.shader = LinearGradient(
+            44f, 34f, 135f, 133f,
+            intArrayOf(0xFF3A4355.toInt(), 0xFF1A2232.toInt(), 0xFF080D17.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawOval(RectF(31f, 30f, 149f, 137f), paint)
+        paint.shader = null
+        canvas.drawOval(RectF(31f, 30f, 149f, 137f), stroke(0xFF64738B.toInt(), 2.1f))
+        canvas.drawCircle(45f, 104f, 8f, stroke(0xFF25E7F5.toInt(), 2.4f))
+        canvas.drawCircle(45f, 104f, 3f, fill(0xFF25E7F5.toInt()))
+    }
+
+    private fun drawVectorFace(canvas: Canvas, time: Double) {
+        val closed = mood in setOf(CatMood.JOY, CatMood.CALM, CatMood.LOVE, CatMood.SLEEPY, CatMood.SHY)
+        val narrow = mood in setOf(CatMood.ANGRY, CatMood.DETERMINED, CatMood.BORED)
+        val blink = sin(time * 0.72) > 0.985
         val amber = 0xFFFFA52E.toInt()
         val pink = 0xFFFF4AD9.toInt()
         if (closed || blink) {
-            c.drawArc(RectF(55f,65f,81f,86f),190f,160f,false,line(amber,4f))
-            c.drawArc(RectF(99f,65f,125f,86f),190f,160f,false,line(pink,4f))
+            canvas.drawArc(RectF(55f, 65f, 81f, 86f), 190f, 160f, false, stroke(amber, 4f))
+            canvas.drawArc(RectF(99f, 65f, 125f, 86f), 190f, 160f, false, stroke(pink, 4f))
         } else {
             val h = if (narrow) 14f else 25f
-            c.drawOval(RectF(56f,63f,82f,63f+h),fill(amber))
-            c.drawOval(RectF(98f,63f,124f,63f+h),fill(pink))
-            c.drawOval(RectF(65f,66f,75f,66f+h-5f),fill(0xFF11111B.toInt()))
-            c.drawOval(RectF(107f,66f,117f,66f+h-5f),fill(0xFF11111B.toInt()))
-            c.drawCircle(69f,68f,3f,fill(0xFFFFFFFF.toInt()))
-            c.drawCircle(111f,68f,3f,fill(0xFFFFFFFF.toInt()))
+            canvas.drawOval(RectF(56f, 63f, 82f, 63f + h), fill(amber))
+            canvas.drawOval(RectF(98f, 63f, 124f, 63f + h), fill(pink))
+            canvas.drawOval(RectF(65f, 66f, 75f, 66f + h - 5f), fill(0xFF11111B.toInt()))
+            canvas.drawOval(RectF(107f, 66f, 117f, 66f + h - 5f), fill(0xFF11111B.toInt()))
+            canvas.drawCircle(69f, 68f, 3f, fill(0xFFFFFFFF.toInt()))
+            canvas.drawCircle(111f, 68f, 3f, fill(0xFFFFFFFF.toInt()))
         }
         if (mood == CatMood.ANGRY || mood == CatMood.DETERMINED) {
-            c.drawLine(55f,59f,82f,66f,line(0xFF12131C.toInt(),4f))
-            c.drawLine(98f,66f,125f,59f,line(0xFF12131C.toInt(),4f))
+            canvas.drawLine(55f, 59f, 82f, 66f, stroke(0xFF12131C.toInt(), 4f))
+            canvas.drawLine(98f, 66f, 125f, 59f, stroke(0xFF12131C.toInt(), 4f))
         }
-        c.drawCircle(83f,93f,2.2f,fill(0xFF090D16.toInt()))
-        c.drawCircle(97f,93f,2.2f,fill(0xFF090D16.toInt()))
+        canvas.drawCircle(83f, 93f, 2.2f, fill(0xFF090D16.toInt()))
+        canvas.drawCircle(97f, 93f, 2.2f, fill(0xFF090D16.toInt()))
         val mouth = Path().apply {
-            moveTo(86f,99f)
-            if (mood == CatMood.ANGRY) { lineTo(90f,96f); lineTo(94f,99f) }
-            else if (mood == CatMood.EXCITED || mood == CatMood.JOY || mood == CatMood.AMAZED) quadTo(90f,111f,96f,99f)
-            else quadTo(90f,105f,94f,99f)
+            moveTo(86f, 99f)
+            if (mood == CatMood.ANGRY) {
+                lineTo(90f, 96f); lineTo(94f, 99f)
+            } else if (mood == CatMood.EXCITED || mood == CatMood.JOY || mood == CatMood.AMAZED) {
+                quadTo(90f, 111f, 96f, 99f)
+            } else {
+                quadTo(90f, 105f, 94f, 99f)
+            }
         }
-        c.drawPath(mouth,line(0xFFFF9DBB.toInt(),2.5f))
-        if (mood == CatMood.SAD || mood == CatMood.FEAR) c.drawCircle(122f,100f,3f,fill(0xFF39DFF2.toInt()))
-        if (mood == CatMood.ANGRY) {
-            c.drawLine(132f,43f,137f,35f,line(0xFFFF7048.toInt(),2.5f))
-            c.drawLine(137f,43f,145f,43f,line(0xFFFF7048.toInt(),2.5f))
+        canvas.drawPath(mouth, stroke(0xFFFF9DBB.toInt(), 2.5f))
+        if (mood == CatMood.SAD || mood == CatMood.FEAR) {
+            canvas.drawCircle(122f, 100f, 3f, fill(0xFF39DFF2.toInt()))
         }
     }
 
-    private fun drawAccent(c: Canvas) {
+    private fun drawVectorMoodAccent(canvas: Canvas) {
         when (mood) {
             CatMood.LOVE -> {
                 val heart = Path().apply {
-                    moveTo(90f,20f); cubicTo(78f,10f,73f,23f,90f,34f)
-                    cubicTo(107f,23f,102f,10f,90f,20f); close()
+                    moveTo(90f, 20f); cubicTo(78f, 10f, 73f, 23f, 90f, 34f)
+                    cubicTo(107f, 23f, 102f, 10f, 90f, 20f); close()
                 }
-                c.drawPath(heart,fill(0xFFFF4AD9.toInt()))
+                canvas.drawPath(heart, fill(0xFFFF4AD9.toInt()))
             }
             CatMood.SURPRISED, CatMood.AMAZED -> {
-                c.drawCircle(143f,49f,4f,fill(0xFFFFD166.toInt()))
-                c.drawCircle(151f,38f,2.5f,fill(0xFF35E9F8.toInt()))
+                canvas.drawCircle(143f, 49f, 4f, fill(0xFFFFD166.toInt()))
+                canvas.drawCircle(151f, 38f, 2.5f, fill(0xFF35E9F8.toInt()))
             }
-            CatMood.CURIOUS -> {
-                c.drawCircle(140f,54f,4f,line(0xFF35E9F8.toInt(),2f))
-                c.drawLine(140f,45f,140f,41f,line(0xFF35E9F8.toInt(),2f))
-            }
-            CatMood.PROUD -> c.drawCircle(145f,37f,3.5f,fill(0xFFFFD166.toInt()))
+            CatMood.CURIOUS -> canvas.drawCircle(140f, 54f, 4f, stroke(0xFF35E9F8.toInt(), 2f))
             else -> Unit
         }
+    }
+
+    private fun drawBehaviorAccents(canvas: Canvas, time: Double) {
+        when (behavior) {
+            CatBehavior.GROOM -> canvas.drawArc(RectF(126f, 42f, 145f, 62f), 210f, 260f, false, stroke(0xFF35E9F8.toInt(), 2.4f))
+            CatBehavior.OBSERVE -> {
+                canvas.drawCircle(151f, 70f, 4f, stroke(0xFF35E9F8.toInt(), 2f))
+                canvas.drawLine(154f, 73f, 159f, 78f, stroke(0xFF35E9F8.toInt(), 2f))
+            }
+            CatBehavior.STRETCH -> {
+                canvas.drawArc(RectF(29f, 126f, 46f, 144f), 190f, 150f, false, stroke(0xFFFF48D8.toInt(), 2f))
+                canvas.drawArc(RectF(134f, 126f, 151f, 144f), 200f, 150f, false, stroke(0xFF35E9F8.toInt(), 2f))
+            }
+            CatBehavior.PLAY -> {
+                val pulse = 3f + (sin(time * 8.0) * 2f).toFloat()
+                canvas.drawCircle(150f, 35f, pulse, fill(0xFFFFD166.toInt()))
+            }
+            CatBehavior.PURR -> {
+                val pulse = (sin(time * 5.0) * 2.5f).toFloat()
+                canvas.drawArc(RectF(17f, 80f - pulse, 28f, 104f + pulse), 270f, 180f, false, stroke(0xFF35E9F8.toInt(), 2f))
+                canvas.drawArc(RectF(152f, 80f - pulse, 163f, 104f + pulse), 90f, 180f, false, stroke(0xFF35E9F8.toInt(), 2f))
+            }
+            CatBehavior.NAP -> {
+                paint.color = 0xFF35E9F8.toInt()
+                paint.textSize = 13f
+                paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                canvas.drawText("z", 143f, 36f, paint)
+                canvas.drawText("z", 153f, 25f, paint)
+            }
+            CatBehavior.SNIFF -> {
+                canvas.drawCircle(151f, 91f, 3f, stroke(0xFFFFD166.toInt(), 1.6f))
+                canvas.drawCircle(158f, 83f, 2f, stroke(0xFFFFD166.toInt(), 1.4f))
+            }
+            else -> Unit
+        }
+    }
+
+    private fun drawLegacySprite(canvas: Canvas, bitmap: Bitmap) {
+        val w = bitmap.width / 4
+        val h = bitmap.height / 4
+        val col = mood.ordinal % 4
+        val row = mood.ordinal / 4
+        src.set(col * w, row * h, (col + 1) * w, (row + 1) * h)
+        dst.set(1f, 1f, 179f, 179f)
+        canvas.drawBitmap(bitmap, src, dst, bitmapPaint)
+    }
+
+    private fun fill(color: Int): Paint {
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        paint.strokeWidth = 1f
+        paint.clearShadowLayer()
+        return paint
+    }
+
+    private fun stroke(color: Int, width: Float): Paint {
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.color = color
+        paint.strokeWidth = width
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.clearShadowLayer()
+        return paint
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX=event.rawX; downY=event.rawY; lastX=downX; lastY=downY
-                moved=false; longPressed=false
-                handler.postDelayed(longPressTask,ViewConfiguration.getLongPressTimeout().toLong())
+                downX = event.rawX
+                downY = event.rawY
+                lastX = downX
+                lastY = downY
+                moved = false
+                longPressed = false
+                handler.postDelayed(longPressTask, ViewConfiguration.getLongPressTimeout().toLong())
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                val dx=event.rawX-downX; val dy=event.rawY-downY
-                if (!moved && (abs(dx)>slop || abs(dy)>slop)) { moved=true; handler.removeCallbacks(longPressTask) }
+                val dx = event.rawX - downX
+                val dy = event.rawY - downY
+                if (!moved && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                    moved = true
+                    handler.removeCallbacks(longPressTask)
+                    handler.removeCallbacks(tapTask)
+                    pendingTap = false
+                }
                 if (moved) {
-                    onDrag?.invoke(event.rawX-lastX,event.rawY-lastY)
-                    lastX=event.rawX; lastY=event.rawY
+                    onDrag?.invoke(event.rawX - lastX, event.rawY - lastY)
+                    lastX = event.rawX
+                    lastY = event.rawY
                 }
                 return true
             }
@@ -329,21 +467,34 @@ class CyberCatView(context: Context) : View(context) {
                 handler.removeCallbacks(longPressTask)
                 if (!moved && !longPressed) {
                     val now = SystemClock.uptimeMillis()
-                    if (lastTapAt > 0L && now - lastTapAt <= 320L) {
+                    if (pendingTap && now - lastTapAt <= DOUBLE_TAP_TIMEOUT) {
+                        handler.removeCallbacks(tapTask)
+                        pendingTap = false
                         lastTapAt = 0L
                         onDoubleTap?.invoke()
                     } else {
+                        pendingTap = true
                         lastTapAt = now
-                        onPet?.invoke()
+                        handler.postDelayed(tapTask, DOUBLE_TAP_TIMEOUT)
                     }
                     performClick()
                 }
                 return true
             }
-            MotionEvent.ACTION_CANCEL -> { handler.removeCallbacks(longPressTask); return true }
+            MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(longPressTask)
+                return true
+            }
         }
         return true
     }
 
-    override fun performClick(): Boolean { super.performClick(); return true }
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+    companion object {
+        private const val DOUBLE_TAP_TIMEOUT = 320L
+    }
 }
