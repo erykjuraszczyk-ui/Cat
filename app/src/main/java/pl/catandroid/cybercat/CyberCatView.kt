@@ -20,7 +20,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 
-enum class CatTouchZone { HEAD, BODY, PAW, TAIL }
+enum class CatTouchZone { HEAD, FOREHEAD, EAR_LEFT, EAR_RIGHT, CHEEK_LEFT, CHEEK_RIGHT, NOSE, BODY, BACK, BELLY, PAW, TAIL }
 
 class CyberCatView(context: Context) : View(context) {
     var mood: CatMood = CatMood.CALM
@@ -58,6 +58,8 @@ class CyberCatView(context: Context) : View(context) {
     private var hopUntil = 0L
     private var tailFlickUntil = 0L
     private var downZone = CatTouchZone.HEAD
+    private var reactionZone = CatTouchZone.HEAD
+    private var reactionUntil = 0L
     private var nextBlinkAt = SystemClock.uptimeMillis() + Random.nextLong(2_800L, 5_200L)
     private var blinkUntil = 0L
 
@@ -91,6 +93,12 @@ class CyberCatView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun animateReaction(zone: CatTouchZone) {
+        reactionZone = zone
+        reactionUntil = SystemClock.uptimeMillis() + 720L
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val now = SystemClock.uptimeMillis()
@@ -120,6 +128,9 @@ class CyberCatView(context: Context) : View(context) {
         canvas.save()
         canvas.scale(width / 180f, height / 180f)
         canvas.translate(0f, bob + hop)
+        if (behavior == CatBehavior.NAP || behavior == CatBehavior.REST || isSleeping) {
+            canvas.scale(0.965f, 0.965f, 90f, 145f)
+        }
         if (behavior == CatBehavior.STRETCH) {
             val stretchPulse = sin(t * 2.4).toFloat()
             canvas.scale(1.025f + stretchPulse * 0.018f, 1f - stretchPulse * 0.012f, 90f, 145f)
@@ -135,33 +146,50 @@ class CyberCatView(context: Context) : View(context) {
             // Articulated procedural renderer remains available when the atlas is absent.
             drawTail(canvas, t)
             // Diagonal gait: left forepaw moves with right hind paw, then swaps.
-            drawLeg(canvas, 62f, 119f, legAngle(t, Math.PI, false), 25f, 9.5f, false,
-                legLift(t, Math.PI, false))
-            drawLeg(canvas, 118f, 119f, legAngle(t, 0.0, false), 25f, 9.5f, false,
-                legLift(t, 0.0, false))
+            val curled = behavior == CatBehavior.NAP || behavior == CatBehavior.REST || isSleeping
+            drawLeg(canvas, 62f, 119f,
+                if (curled) -16f else legAngle(t, Math.PI, false),
+                if (curled) 21f else 25f, 9.5f, false,
+                if (curled) 0f else legLift(t, Math.PI, false))
+            drawLeg(canvas, 118f, 119f,
+                if (curled) 16f else legAngle(t, 0.0, false),
+                if (curled) 21f else 25f, 9.5f, false,
+                if (curled) 0f else legLift(t, 0.0, false))
             drawBody(canvas, t)
 
             val grooming = behavior == CatBehavior.GROOM
             val groomWave = (sin(t * 6.5) * 7f).toFloat()
             val leftAngle = when {
+                curled -> -24f
                 grooming -> -40f + groomWave
                 behavior == CatBehavior.STRETCH -> -18f
                 else -> legAngle(t, 0.0, true)
             }
             val rightAngle = when {
+                curled -> 24f
                 grooming -> 34f - groomWave
                 behavior == CatBehavior.STRETCH -> 18f
                 else -> legAngle(t, Math.PI, true)
             }
-            val leftLift = if (grooming) 5f + abs(groomWave) * 0.45f
-                else if (behavior == CatBehavior.STRETCH) 1.5f else legLift(t, 0.0, true)
-            val rightLift = if (grooming) 5f + abs(groomWave) * 0.45f
-                else if (behavior == CatBehavior.STRETCH) 1.5f else legLift(t, Math.PI, true)
-            drawLeg(canvas, 79f, 122f, leftAngle, 31f, 7.5f, true, leftLift)
-            drawLeg(canvas, 101f, 122f, rightAngle, 31f, 7.5f, true, rightLift)
+            val leftLift = when {
+                curled -> 0f
+                grooming -> 5f + abs(groomWave) * 0.45f
+                behavior == CatBehavior.STRETCH -> 1.5f
+                else -> legLift(t, 0.0, true)
+            }
+            val rightLift = when {
+                curled -> 0f
+                grooming -> 5f + abs(groomWave) * 0.45f
+                behavior == CatBehavior.STRETCH -> 1.5f
+                else -> legLift(t, Math.PI, true)
+            }
+            val frontLength = if (curled) 25f else 31f
+            drawLeg(canvas, 79f, 122f, leftAngle, frontLength, 7.5f, true, leftLift)
+            drawLeg(canvas, 101f, 122f, rightAngle, frontLength, 7.5f, true, rightLift)
             drawHead(canvas, t, blinking)
         }
         drawBehaviorAccents(canvas, t)
+        drawTouchReactionAccent(canvas)
         canvas.restore()
     }
 
@@ -221,7 +249,7 @@ class CyberCatView(context: Context) : View(context) {
         }
         val sway = (sin(time * speed) * amplitude).toFloat()
         val droop = when {
-            mood == CatMood.SLEEPY -> 11f
+            mood == CatMood.SLEEPY || behavior == CatBehavior.NAP || behavior == CatBehavior.REST -> 15f
             mood == CatMood.FEAR || mood == CatMood.SAD -> 5f
             mood == CatMood.EXCITED || behavior == CatBehavior.PLAY -> -3f
             else -> 0f
@@ -271,6 +299,13 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun drawBody(canvas: Canvas, time: Double) {
+        val breath = when {
+            behavior == CatBehavior.NAP || behavior == CatBehavior.REST || isSleeping -> 0.028f
+            behavior == CatBehavior.PURR -> 0.022f
+            else -> 0.010f
+        } * sin(time * 2.45).toFloat()
+        canvas.save()
+        canvas.scale(1f, 1f + breath, 90f, 132f)
         // Brighter, fuller graphite armour: the old dark fill was disappearing on
         // dark phone wallpapers, leaving mostly the neon contour visible.
         val bodyRect = RectF(39f, 94f, 141f, 170f)
@@ -313,6 +348,7 @@ class CyberCatView(context: Context) : View(context) {
         canvas.drawCircle(130f, 121f, 8f, stroke(0xFF91A4BF.toInt(), 2f))
         canvas.drawLine(63f, 111f, 69f, 121f, stroke(0xFFB4C4D8.toInt(), 1.5f))
         canvas.drawLine(117f, 111f, 111f, 121f, stroke(0xFFFF8AE8.toInt(), 1.5f))
+        canvas.restore()
     }
 
     private fun drawLeg(
@@ -372,8 +408,18 @@ class CyberCatView(context: Context) : View(context) {
         val inviteTilt = if (behavior == CatBehavior.INVITE) 5f * sin(time * 2.2).toFloat() else 0f
         val directionTilt = lookDirection.coerceIn(-1f, 1f) * 2.5f
         val groomTilt = if (behavior == CatBehavior.GROOM) 2f * sin(time * 5.5).toFloat() else 0f
+        val reactionTilt = if (SystemClock.uptimeMillis() < reactionUntil) {
+            val pulse = sin((720L - (reactionUntil - SystemClock.uptimeMillis())).coerceAtLeast(0L) / 720.0 * Math.PI).toFloat()
+            when (reactionZone) {
+                CatTouchZone.EAR_LEFT -> -7f * pulse
+                CatTouchZone.EAR_RIGHT -> 7f * pulse
+                CatTouchZone.NOSE -> 3f * pulse
+                CatTouchZone.BELLY -> -2f * pulse
+                else -> 1.5f * pulse
+            }
+        } else 0f
         canvas.save()
-        canvas.rotate(curiosityTilt + inviteTilt + directionTilt + groomTilt, 90f, 112f)
+        canvas.rotate(curiosityTilt + inviteTilt + directionTilt + groomTilt + reactionTilt, 90f, 112f)
         // The previous head filled almost the entire 180x180 canvas and hid the chest
         // and front paws. Scale only the head layer so the body remains readable.
         canvas.scale(0.82f, 0.82f, 90f, 88f)
@@ -582,13 +628,45 @@ class CyberCatView(context: Context) : View(context) {
         return paint
     }
 
+    private fun drawTouchReactionAccent(canvas: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        if (now >= reactionUntil) return
+        val elapsed = (720L - (reactionUntil - now)).coerceAtLeast(0L)
+        val pulse = sin(elapsed / 720.0 * Math.PI).toFloat()
+        val point = when (reactionZone) {
+            CatTouchZone.EAR_LEFT -> 49f to 17f
+            CatTouchZone.EAR_RIGHT -> 132f to 17f
+            CatTouchZone.FOREHEAD -> 90f to 42f
+            CatTouchZone.CHEEK_LEFT -> 49f to 91f
+            CatTouchZone.CHEEK_RIGHT -> 131f to 91f
+            CatTouchZone.NOSE -> 90f to 96f
+            CatTouchZone.BACK -> 90f to 126f
+            CatTouchZone.BELLY -> 90f to 150f
+            CatTouchZone.PAW -> 90f to 165f
+            CatTouchZone.TAIL -> 153f to 104f
+            CatTouchZone.BODY -> 90f to 116f
+            CatTouchZone.HEAD -> 90f to 72f
+        }
+        val color = if (reactionZone.ordinal % 2 == 0) 0xFF35E9F8.toInt() else 0xFFFF4AD9.toInt()
+        canvas.drawCircle(point.first, point.second, 5f + pulse * 8f, stroke(color, 2f))
+        canvas.drawCircle(point.first, point.second, 2f + pulse * 2f, fill(0xFFFFF1B8.toInt()))
+    }
+
     private fun touchZoneAt(localX: Float, localY: Float): CatTouchZone {
         val scale = if (width > 0) 180f / width.toFloat() else 1f
         val px = localX * scale
         val py = localY * scale
         return when {
             px >= 132f && py >= 78f -> CatTouchZone.TAIL
-            py >= 132f -> CatTouchZone.PAW
+            py < 35f && px < 90f -> CatTouchZone.EAR_LEFT
+            py < 35f -> CatTouchZone.EAR_RIGHT
+            py < 61f && px in 66f..114f -> CatTouchZone.FOREHEAD
+            py in 82f..108f && px in 78f..102f -> CatTouchZone.NOSE
+            py in 76f..120f && px < 66f -> CatTouchZone.CHEEK_LEFT
+            py in 76f..120f && px > 114f -> CatTouchZone.CHEEK_RIGHT
+            py >= 156f -> CatTouchZone.PAW
+            py >= 137f -> CatTouchZone.BELLY
+            py in 112f..136f && px in 58f..126f -> CatTouchZone.BACK
             py >= 88f -> CatTouchZone.BODY
             else -> CatTouchZone.HEAD
         }

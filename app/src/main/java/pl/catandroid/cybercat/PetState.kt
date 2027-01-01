@@ -119,6 +119,32 @@ object PetState {
                 .putInt("affection", (affection + 2).coerceAtMost(100))
                 .putString("mood", CatMood.JOY.name)
                 .putString("behavior", CatBehavior.PLAY.name)
+            "ear" -> edit
+                .putInt("happiness", (happiness + 2).coerceAtMost(100))
+                .putString("mood", CatMood.CURIOUS.name)
+                .putString("behavior", CatBehavior.OBSERVE.name)
+            "cheek" -> edit
+                .putInt("affection", (affection + 5).coerceAtMost(100))
+                .putInt("happiness", (happiness + 4).coerceAtMost(100))
+                .putString("mood", CatMood.LOVE.name)
+                .putString("behavior", CatBehavior.PURR.name)
+            "boop" -> edit
+                .putInt("happiness", (happiness + 4).coerceAtMost(100))
+                .putString("mood", CatMood.SURPRISED.name)
+                .putString("behavior", CatBehavior.SNIFF.name)
+            "back" -> edit
+                .putInt("affection", (affection + 4).coerceAtMost(100))
+                .putInt("happiness", (happiness + 2).coerceAtMost(100))
+                .putString("mood", CatMood.CALM.name)
+                .putString("behavior", CatBehavior.PURR.name)
+            "belly" -> edit
+                .putInt("happiness", (happiness + 2).coerceAtMost(100))
+                .putString("mood", CatMood.SHY.name)
+                .putString("behavior", CatBehavior.SNEAK.name)
+            "tail" -> edit
+                .putInt("happiness", (happiness + 1).coerceAtMost(100))
+                .putString("mood", CatMood.SURPRISED.name)
+                .putString("behavior", CatBehavior.OBSERVE.name)
             "chase" -> edit
                 .putInt("hunger", (hunger + 4).coerceAtMost(100))
                 .putInt("energy", (energy - 8).coerceAtLeast(0))

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -19,6 +20,7 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -27,7 +29,8 @@ import android.widget.Toast
 class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var moodText: TextView
-    private lateinit var needsText: TextView
+    private val needProgressBars = mutableMapOf<String, ProgressBar>()
+    private val needValueLabels = mutableMapOf<String, TextView>()
     private lateinit var personalityText: TextView
     private lateinit var memoryText: TextView
     private lateinit var profileDetailsText: TextView
@@ -96,14 +99,24 @@ class MainActivity : Activity() {
         statusText=label("Kotek jest wyłączony",16f,Color.WHITE)
         statusText.typeface=Typeface.DEFAULT_BOLD
         moodText=label("Nastrój: Spokój • Zachowanie: Odpoczywa",14f,0xFF35E9F8.toInt())
-        needsText=label("",13f,0xFFD6E0EE.toInt())
         personalityText=label("",12f,0xFF9AB0C8.toInt())
         memoryText=label("",11f,0xFF6D88A4.toInt())
         hero.addView(statusText); hero.addView(moodText,marginTop(8))
-        hero.addView(needsText,marginTop(10))
         hero.addView(personalityText,marginTop(10))
         hero.addView(memoryText,marginTop(6))
         column.addView(hero,marginBottom(14))
+
+        val needsCard = card()
+        needsCard.addView(label("POTRZEBY I WIĘŹ",12f,0xFF8A9BB4.toInt()).apply {
+            typeface=Typeface.DEFAULT_BOLD
+        },marginBottom(10))
+        val needRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addNeedMeter(needRows,"hunger","Głód")
+        addNeedMeter(needRows,"energy","Energia")
+        addNeedMeter(needRows,"happiness","Radość")
+        addNeedMeter(needRows,"affection","Więź")
+        needsCard.addView(needRows)
+        column.addView(needsCard,marginBottom(14))
 
         val profileCard = card()
         profileCard.addView(label("PROFIL CHARAKTERU",12f,0xFF8A9BB4.toInt()).apply {
@@ -156,9 +169,9 @@ class MainActivity : Activity() {
             }
         }
         column.addView(spinner,marginBottom(16))
-        val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij głowy, tułowia, łapy lub ogona, aby wywołać różne reakcje. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel. Kiedy panel jest otwarty, kotek chowa się, aby nie zasłaniać przycisków; po wyjściu wraca na poprzednie miejsce.",12f,0xFF8797AE.toInt())
+        val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc — uszu, czoła, policzków, noska, grzbietu, brzuszka, łap lub ogona — aby wywołać inną reakcję. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("VERSION 1.0.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 1.2.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -205,8 +218,10 @@ class MainActivity : Activity() {
             else -> "Kotek spaceruje po ekranie"
         }
         moodText.text="Nastrój: " + s.mood.title + " • Zachowanie: " + s.behavior.title
-        needsText.text="Głód  " + bar(s.hunger) + "   Energia  " + bar(100-s.energy) +
-            "\nRadość  " + bar(100-s.happiness) + "   Więź  " + bar(100-s.affection)
+        updateNeedMeter("hunger",s.hunger, "${s.hunger}/100", if (s.hunger >= 70) 0xFFFF6B6B.toInt() else 0xFF35E9F8.toInt())
+        updateNeedMeter("energy",s.energy, "${s.energy}/100", if (s.energy <= 25) 0xFFFF7B9C.toInt() else 0xFF35E9F8.toInt())
+        updateNeedMeter("happiness",s.happiness, "${s.happiness}/100", if (s.happiness <= 25) 0xFFFF7B9C.toInt() else 0xFFFF4AD9.toInt())
+        updateNeedMeter("affection",s.affection, "${s.affection}/100", if (s.affection <= 25) 0xFFFF7B9C.toInt() else 0xFFFFD166.toInt())
         val profile = s.personality
         personalityText.text = "Charakter: " + profile.archetype() + " • " + profile.bondTitle()
         profileDetailsText.text =
@@ -232,6 +247,34 @@ class MainActivity : Activity() {
                 "• ${entry.title()} — $age"
             }
         }
+    }
+
+    private fun addNeedMeter(parent: LinearLayout, key: String, title: String) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heading.addView(label(title,12f,0xFFD6E0EE.toInt()),LinearLayout.LayoutParams(0,dp(22),1f))
+        val value = label("—",11f,0xFF8A9BB4.toInt()).apply { gravity = Gravity.END }
+        heading.addView(value)
+        val bar = ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 50
+            progressTintList = ColorStateList.valueOf(0xFF35E9F8.toInt())
+            progressBackgroundTintList = ColorStateList.valueOf(0xFF29364A.toInt())
+        }
+        row.addView(heading)
+        row.addView(bar,LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,dp(7)))
+        parent.addView(row,marginBottom(10))
+        needProgressBars[key] = bar
+        needValueLabels[key] = value
+    }
+
+    private fun updateNeedMeter(key: String, value: Int, caption: String, tint: Int) {
+        needProgressBars[key]?.progress = value.coerceIn(0,100)
+        needProgressBars[key]?.progressTintList = ColorStateList.valueOf(tint)
+        needValueLabels[key]?.text = caption
     }
 
     private fun bar(value: Int): String {

@@ -231,29 +231,46 @@ class PetOverlayService : Service() {
             contentDescription="Cyber Kotek. Dotknij, aby pogłaskać. Przytrzymaj, aby otworzyć panel."
             onTouchZone = { zone ->
                 if (behavior == CatBehavior.CHASE && zone != CatTouchZone.PAW) hideChaseDot()
+                animateReaction(zone)
                 when (zone) {
-                    CatTouchZone.HEAD -> {
+                    CatTouchZone.HEAD, CatTouchZone.FOREHEAD -> {
                         animatePet()
                         PetState.act(this@PetOverlayService, "pet")
-                        behavior = CatBehavior.PURR
-                        behaviorUntil = SystemClock.uptimeMillis() + 2_200L
-                        PetState.setBehavior(this@PetOverlayService, behavior)
+                    }
+                    CatTouchZone.EAR_LEFT, CatTouchZone.EAR_RIGHT -> {
+                        PetState.act(this@PetOverlayService, "ear")
+                        behavior = CatBehavior.OBSERVE
+                    }
+                    CatTouchZone.CHEEK_LEFT, CatTouchZone.CHEEK_RIGHT -> {
+                        animatePet()
+                        PetState.act(this@PetOverlayService, "cheek")
+                    }
+                    CatTouchZone.NOSE -> {
+                        animatePet()
+                        PetState.act(this@PetOverlayService, "boop")
                     }
                     CatTouchZone.BODY -> {
                         animatePet()
                         PetState.act(this@PetOverlayService, "tickle")
-                        PetState.setMood(this@PetOverlayService, CatMood.JOY)
-                        behavior = CatBehavior.PLAY
-                        behaviorUntil = SystemClock.uptimeMillis() + 1_900L
-                        PetState.setBehavior(this@PetOverlayService, behavior)
                     }
+                    CatTouchZone.BACK -> PetState.act(this@PetOverlayService, "back")
+                    CatTouchZone.BELLY -> PetState.act(this@PetOverlayService, "belly")
                     CatTouchZone.PAW -> startChaseGame()
                     CatTouchZone.TAIL -> {
                         animateTailFlick()
-                        PetState.setMood(this@PetOverlayService, CatMood.SURPRISED)
-                        behavior = CatBehavior.OBSERVE
-                        behaviorUntil = SystemClock.uptimeMillis() + 1_250L
-                        PetState.setBehavior(this@PetOverlayService, behavior)
+                        PetState.act(this@PetOverlayService, "tail")
+                    }
+                }
+                if (zone != CatTouchZone.PAW) {
+                    val snapshot = PetState.snapshot(this@PetOverlayService)
+                    behavior = snapshot.behavior
+                    PetState.setBehavior(this@PetOverlayService, behavior)
+                    petView?.mood = snapshot.mood
+                    behaviorUntil = SystemClock.uptimeMillis() + when (zone) {
+                        CatTouchZone.EAR_LEFT, CatTouchZone.EAR_RIGHT, CatTouchZone.TAIL -> 1_250L
+                        CatTouchZone.NOSE -> 1_450L
+                        CatTouchZone.BODY, CatTouchZone.BELLY -> 1_900L
+                        else -> 2_200L
                     }
                 }
                 nextMoodAt = SystemClock.uptimeMillis() + 10_000L

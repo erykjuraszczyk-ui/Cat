@@ -86,6 +86,23 @@ object CatPersonalityMemory {
                 value("playfulness", current.playfulness, 2)
                 value("trust", current.trust, 1)
             }
+            "ear" -> {
+                value("curiosity", current.curiosity, 2)
+                value("confidence", current.confidence, 1)
+            }
+            "cheek", "back" -> {
+                value("trust", current.trust, 3)
+                value("confidence", current.confidence, 1)
+            }
+            "boop" -> {
+                value("curiosity", current.curiosity, 3)
+                value("playfulness", current.playfulness, 1)
+            }
+            "belly" -> {
+                value("trust", current.trust, 1)
+                value("confidence", current.confidence, 1)
+            }
+            "tail" -> value("curiosity", current.curiosity, 1)
         }
         edit.apply()
     }
@@ -96,6 +113,12 @@ object CatPersonalityMemory {
             "pet" -> "Głaskanie"
             "play" -> "Wspólna zabawa"
             "tickle" -> "Łaskotanie"
+            "ear" -> "Delikatne dotknięcie ucha"
+            "cheek" -> "Głaskanie policzka"
+            "boop" -> "Dotknięcie noska"
+            "back" -> "Głaskanie grzbietu"
+            "belly" -> "Dotknięcie brzuszka"
+            "tail" -> "Dotknięcie ogona"
             "chase" -> "Polowanie na światełko"
             "sleep" -> "Zmiana pory odpoczynku"
             else -> "Interakcja"
