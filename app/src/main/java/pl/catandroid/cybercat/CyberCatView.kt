@@ -167,14 +167,15 @@ class CyberCatView(context: Context) : View(context) {
             cubicTo(151f, 148f, 169f + sway, 113f, 151f + sway, 91f + droop)
             cubicTo(139f + sway, 76f + droop, 129f, 91f + droop, 139f, 100f + droop)
         }
-        canvas.drawPath(path, stroke(0xFF080B14.toInt(), 14f))
+        canvas.drawPath(path, stroke(0xFF080B14.toInt(), 17f))
+        canvas.drawPath(path, stroke(0xFF63758F.toInt(), 12f))
         paint.shader = LinearGradient(
             116f, 126f, 164f + sway, 90f + droop,
             intArrayOf(0xFF20DDF0.toInt(), 0xFF7659FF.toInt(), 0xFFFF39D5.toInt()),
             null, Shader.TileMode.CLAMP
         )
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 8f
+        paint.strokeWidth = 9.5f
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
         canvas.drawPath(path, paint)
@@ -206,35 +207,48 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun drawBody(canvas: Canvas, time: Double) {
+        // Brighter, fuller graphite armour: the old dark fill was disappearing on
+        // dark phone wallpapers, leaving mostly the neon contour visible.
+        val bodyRect = RectF(39f, 94f, 141f, 170f)
         paint.shader = LinearGradient(
-            45f, 100f, 132f, 165f,
-            intArrayOf(0xFF384256.toInt(), 0xFF171E2D.toInt(), 0xFF080D17.toInt()),
+            42f, 96f, 137f, 170f,
+            intArrayOf(0xFF69758B.toInt(), 0xFF354157.toInt(), 0xFF182235.toInt()),
             null, Shader.TileMode.CLAMP
         )
-        canvas.drawOval(RectF(45f, 98f, 135f, 166f), paint)
+        canvas.drawOval(bodyRect, paint)
         paint.shader = null
-        canvas.drawOval(RectF(45f, 98f, 135f, 166f), stroke(0xFF68758B.toInt(), 2f))
+        canvas.drawOval(bodyRect, stroke(0xFF9AAAC2.toInt(), 3f))
+        canvas.drawArc(RectF(48f, 103f, 132f, 157f), 198f, 145f, false,
+            stroke(0xFF657D9C.toInt(), 1.8f))
 
         val chest = Path().apply {
-            moveTo(56f, 106f)
-            lineTo(90f, 128f)
-            lineTo(124f, 106f)
-            lineTo(113f, 147f)
-            quadTo(90f, 158f, 67f, 147f)
+            moveTo(51f, 105f)
+            quadTo(90f, 122f, 129f, 105f)
+            lineTo(118f, 148f)
+            quadTo(90f, 164f, 62f, 148f)
             close()
         }
-        canvas.drawPath(chest, fill(0xFF1E293A.toInt()))
-        canvas.drawPath(
-            Path().apply { moveTo(68f, 109f); lineTo(90f, 130f); lineTo(112f, 109f) },
-            stroke(0xFF25E6F4.toInt(), 4f)
+        paint.shader = LinearGradient(
+            54f, 107f, 126f, 153f,
+            intArrayOf(0xFF43516A.toInt(), 0xFF263348.toInt(), 0xFF182438.toInt()),
+            null, Shader.TileMode.CLAMP
         )
-        canvas.drawLine(65f, 139f, 73f, 157f, stroke(0xFF22C8E6.toInt(), 2.2f))
-        canvas.drawLine(115f, 139f, 107f, 157f, stroke(0xFFFF43D7.toInt(), 2.2f))
-        canvas.drawCircle(90f, 143f + (sin(time * 2.0) * 1.1).toFloat(), 3f, fill(0xFF40F2FF.toInt()))
-        canvas.drawCircle(56f, 117f, 5.5f, fill(0xFF222D3F.toInt()))
-        canvas.drawCircle(124f, 117f, 5.5f, fill(0xFF222D3F.toInt()))
-        canvas.drawCircle(56f, 117f, 5.5f, stroke(0xFF63738C.toInt(), 1.5f))
-        canvas.drawCircle(124f, 117f, 5.5f, stroke(0xFF63738C.toInt(), 1.5f))
+        canvas.drawPath(chest, paint)
+        paint.shader = null
+        canvas.drawPath(chest, stroke(0xFF7489A6.toInt(), 2f))
+        canvas.drawPath(
+            Path().apply { moveTo(66f, 109f); lineTo(90f, 132f); lineTo(114f, 109f) },
+            stroke(0xFF35E9F8.toInt(), 4.5f)
+        )
+        canvas.drawLine(62f, 137f, 72f, 159f, stroke(0xFF35DFF4.toInt(), 2.8f))
+        canvas.drawLine(118f, 137f, 108f, 159f, stroke(0xFFFF4AD9.toInt(), 2.8f))
+        canvas.drawCircle(90f, 143f + (sin(time * 2.0) * 1.1).toFloat(), 4f, fill(0xFF40F2FF.toInt()))
+        canvas.drawCircle(50f, 121f, 8f, fill(0xFF27354B.toInt()))
+        canvas.drawCircle(130f, 121f, 8f, fill(0xFF27354B.toInt()))
+        canvas.drawCircle(50f, 121f, 8f, stroke(0xFF91A4BF.toInt(), 2f))
+        canvas.drawCircle(130f, 121f, 8f, stroke(0xFF91A4BF.toInt(), 2f))
+        canvas.drawLine(63f, 111f, 69f, 121f, stroke(0xFFB4C4D8.toInt(), 1.5f))
+        canvas.drawLine(117f, 111f, 111f, 121f, stroke(0xFFFF8AE8.toInt(), 1.5f))
     }
 
     private fun drawLeg(
@@ -251,23 +265,28 @@ class CyberCatView(context: Context) : View(context) {
         val rect = RectF(pivotX - width, pivotY, pivotX + width, pivotY + length)
         paint.shader = LinearGradient(
             rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(0xFF394357.toInt(), 0xFF121B2A.toInt(), 0xFF080D17.toInt()),
+            intArrayOf(0xFF75839A.toInt(), 0xFF3B4960.toInt(), 0xFF19263A.toInt()),
             null, Shader.TileMode.CLAMP
         )
-        canvas.drawRoundRect(rect, width, width, paint)
+        canvas.drawRoundRect(rect, width + 1f, width + 1f, paint)
         paint.shader = null
-        canvas.drawRoundRect(rect, width, width, stroke(0xFF67758B.toInt(), 1.6f))
+        canvas.drawRoundRect(rect, width + 1f, width + 1f, stroke(0xFFA0B1C9.toInt(), 2f))
+        canvas.drawLine(
+            pivotX - width * 0.35f, pivotY + 5f,
+            pivotX - width * 0.35f, pivotY + length - 9f,
+            stroke(0xFFB8C6D9.toInt(), 1.2f)
+        )
 
         val paw = RectF(
-            pivotX - width - 3.5f, pivotY + length - 5f,
-            pivotX + width + 3.5f, pivotY + length + 9f
+            pivotX - width - 5f, pivotY + length - 5f,
+            pivotX + width + 5f, pivotY + length + 11f
         )
-        canvas.drawOval(paw, fill(0xFF101827.toInt()))
-        canvas.drawOval(paw, stroke(0xFF7A8798.toInt(), 1.5f))
+        canvas.drawOval(paw, fill(0xFF202C40.toInt()))
+        canvas.drawOval(paw, stroke(0xFFA0B1C9.toInt(), 2f))
         val toeColor = if (front && pivotX < 90f) 0xFF25E6F4.toInt() else 0xFFFF48D8.toInt()
         for (toe in -1..1) {
             val tx = pivotX + toe.toFloat() * 4.2f
-            canvas.drawLine(tx, pivotY + length + 1f, tx, pivotY + length + 5.5f, stroke(toeColor, 1.1f))
+            canvas.drawLine(tx, pivotY + length + 1f, tx, pivotY + length + 5.5f, stroke(toeColor, 1.6f))
         }
         if (front) {
             val pulse = (sin(SystemClock.uptimeMillis() / 1000.0 * 3.0 + pivotX) * 0.5 + 0.5).toFloat()
@@ -307,22 +326,36 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun drawVectorHead(canvas: Canvas) {
-        val leftEar = Path().apply { moveTo(43f, 58f); lineTo(48f, 7f); lineTo(82f, 43f); close() }
-        val rightEar = Path().apply { moveTo(98f, 43f); lineTo(135f, 7f); lineTo(140f, 61f); close() }
-        canvas.drawPath(leftEar, fill(0xFF101A29.toInt()))
-        canvas.drawPath(leftEar, stroke(0xFF30E8F8.toInt(), 3f))
-        canvas.drawPath(rightEar, fill(0xFF171426.toInt()))
-        canvas.drawPath(rightEar, stroke(0xFFFF41D8.toInt(), 3f))
+        val leftEar = Path().apply { moveTo(39f, 61f); lineTo(44f, 3f); lineTo(85f, 44f); close() }
+        val rightEar = Path().apply { moveTo(95f, 44f); lineTo(138f, 3f); lineTo(143f, 62f); close() }
+        canvas.drawPath(leftEar, fill(0xFF26344A.toInt()))
+        canvas.drawPath(leftEar, stroke(0xFF35E9F8.toInt(), 3.5f))
+        canvas.drawPath(
+            Path().apply { moveTo(49f, 44f); lineTo(47f, 15f); lineTo(72f, 43f); close() },
+            fill(0xFF12AFC8.toInt())
+        )
+        canvas.drawPath(rightEar, fill(0xFF30233F.toInt()))
+        canvas.drawPath(rightEar, stroke(0xFFFF4AD9.toInt(), 3.5f))
+        canvas.drawPath(
+            Path().apply { moveTo(109f, 43f); lineTo(135f, 15f); lineTo(132f, 47f); close() },
+            fill(0xFFB72C9F.toInt())
+        )
+        val headRect = RectF(27f, 25f, 153f, 140f)
         paint.shader = LinearGradient(
-            44f, 34f, 135f, 133f,
-            intArrayOf(0xFF3A4355.toInt(), 0xFF1A2232.toInt(), 0xFF080D17.toInt()),
+            42f, 30f, 135f, 140f,
+            intArrayOf(0xFF737E93.toInt(), 0xFF3B465D.toInt(), 0xFF1C2739.toInt()),
             null, Shader.TileMode.CLAMP
         )
-        canvas.drawOval(RectF(31f, 30f, 149f, 137f), paint)
+        canvas.drawOval(headRect, paint)
         paint.shader = null
-        canvas.drawOval(RectF(31f, 30f, 149f, 137f), stroke(0xFF64738B.toInt(), 2.1f))
-        canvas.drawCircle(45f, 104f, 8f, stroke(0xFF25E7F5.toInt(), 2.4f))
-        canvas.drawCircle(45f, 104f, 3f, fill(0xFF25E7F5.toInt()))
+        canvas.drawOval(headRect, stroke(0xFF9BAAC1.toInt(), 3f))
+        canvas.drawArc(RectF(39f, 38f, 140f, 99f), 205f, 130f, false,
+            stroke(0xFF657B9B.toInt(), 1.8f))
+        canvas.drawLine(51f, 44f, 73f, 36f, stroke(0xFFB5C4D8.toInt(), 1.8f))
+        canvas.drawLine(128f, 44f, 108f, 36f, stroke(0xFFFF8BE6.toInt(), 1.8f))
+        canvas.drawCircle(42f, 105f, 10f, fill(0xFF26364B.toInt()))
+        canvas.drawCircle(42f, 105f, 10f, stroke(0xFF35E9F8.toInt(), 2.6f))
+        canvas.drawCircle(42f, 105f, 4f, fill(0xFF35E9F8.toInt()))
     }
 
     private fun drawVectorFace(canvas: Canvas, time: Double) {

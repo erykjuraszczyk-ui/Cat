@@ -242,7 +242,7 @@ class PetOverlayService : Service() {
 
     companion object {
         const val ACTION_STOP="pl.catandroid.cybercat.STOP_PET"
-        private const val CAT_SIZE_DP = 190
+        private const val CAT_SIZE_DP = 196
         private const val CHANNEL_ID="cyber_cat_service"
         private const val NOTIFICATION_ID=7001
     }
