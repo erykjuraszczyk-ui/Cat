@@ -128,6 +128,11 @@ class CyberCatView(context: Context) : View(context) {
     }
 
     private fun legAngle(time: Double, phase: Double, front: Boolean): Float {
+        val speed = when (behavior) {
+            CatBehavior.PLAY -> 13.5
+            CatBehavior.SNEAK -> 5.0
+            else -> 9.0
+        }
         val amplitude = when {
             !isWalking -> 1.4
             behavior == CatBehavior.PLAY -> 30.0
@@ -135,7 +140,7 @@ class CyberCatView(context: Context) : View(context) {
             else -> 22.0
         }
         val offset = if (front) 0.0 else Math.PI
-        return (sin(time * if (behavior == CatBehavior.PLAY) 13.5 else 9.0 + phase + offset) * amplitude).toFloat()
+        return (sin(time * speed + phase + offset) * amplitude).toFloat()
     }
 
     private fun drawTail(canvas: Canvas, time: Double) {
@@ -253,7 +258,7 @@ class CyberCatView(context: Context) : View(context) {
         canvas.drawOval(paw, stroke(0xFF7A8798.toInt(), 1.5f))
         val toeColor = if (front && pivotX < 90f) 0xFF25E6F4.toInt() else 0xFFFF48D8.toInt()
         for (toe in -1..1) {
-            val tx = pivotX + toe * 4.2f
+            val tx = pivotX + toe.toFloat() * 4.2f
             canvas.drawLine(tx, pivotY + length + 1f, tx, pivotY + length + 5.5f, stroke(toeColor, 1.1f))
         }
         if (front) {
