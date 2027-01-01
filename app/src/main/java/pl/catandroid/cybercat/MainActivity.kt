@@ -35,6 +35,8 @@ class MainActivity : Activity() {
     private lateinit var personalityText: TextView
     private lateinit var memoryText: TextView
     private lateinit var placesText: TextView
+    private lateinit var worldSummaryText: TextView
+    private lateinit var worldView: CatWorldView
     private lateinit var profileDetailsText: TextView
     private lateinit var historyText: TextView
     private var pendingStart=false
@@ -132,6 +134,27 @@ class MainActivity : Activity() {
         placesCard.addView(placesText)
         column.addView(placesCard,marginBottom(14))
 
+        val worldCard = card()
+        worldCard.addView(label("CYBER CAT WORLD",12f,0xFF8A9BB4.toInt()).apply {
+            typeface = Typeface.DEFAULT_BOLD
+        },marginBottom(8))
+        worldView = CatWorldView(this).apply {
+            favoriteSpot = CatWorldMemory.favoriteSpot(this@MainActivity)
+            visitCounts = CatWorldMemory.visitCounts(this@MainActivity)
+            onSpotSelected = { spot -> handleWorldSpot(spot) }
+            contentDescription = "Mały świat Cyber Kotka. Dotknij legowiska, miseczki, zabawki lub maty."
+        }
+        worldCard.addView(worldView,LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,dp(236)
+        ))
+        worldSummaryText = label(CatWorldMemory.summary(this),12f,0xFF9AB0C8.toInt())
+        worldCard.addView(worldSummaryText,marginTop(8))
+        worldCard.addView(label(
+            "Wybierz przedmiot, a kotek podejdzie do niego. Legowisko usypia lub budzi, miseczka karmi, zabawka zaprasza do zabawy, a mata pomaga odpocząć.",
+            11f,0xFF71859F.toInt()
+        ),marginTop(6))
+        column.addView(worldCard,marginBottom(14))
+
         val profileCard = card()
         profileCard.addView(label("PROFIL CHARAKTERU",12f,0xFF8A9BB4.toInt()).apply {
             typeface=Typeface.DEFAULT_BOLD
@@ -203,7 +226,7 @@ class MainActivity : Activity() {
         column.addView(spinner,marginBottom(16))
         val note=label("Gesty: przeciągnij kotka, aby go przenieść; dotknij jednego z 12 miejsc, aby wywołać inną reakcję. Kotek potrafi też rozglądać się, stukać łapką i podskakiwać zależnie od temperamentu. Podwójne stuknięcie uruchamia pogoń za światełkiem, a przytrzymanie otwiera panel.",12f,0xFF8797AE.toInt())
         column.addView(card().apply { addView(note) })
-        column.addView(label("VERSION 1.5.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
+        column.addView(label("VERSION 1.6.0  •  OFFLINE FIRST  •  REDMAGIC 7",10f,0xFF50627B.toInt()).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
     }
@@ -237,6 +260,41 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun handleWorldSpot(spot: CatWorldSpot) {
+        val current = PetState.snapshot(this)
+        val action = when (spot) {
+            CatWorldSpot.BED -> "sleep"
+            CatWorldSpot.BOWL -> "feed"
+            CatWorldSpot.TOY -> {
+                if (current.sleeping || current.energy < 20 || current.hunger >= 88) {
+                    Toast.makeText(this,"Kotek potrzebuje najpierw odpoczynku lub posiłku.",Toast.LENGTH_SHORT).show()
+                    return
+                }
+                "play"
+            }
+            CatWorldSpot.MAT -> {
+                if (current.sleeping) {
+                    Toast.makeText(this,"Kotek już odpoczywa. Dotknij legowiska, aby go obudzić.",Toast.LENGTH_SHORT).show()
+                    return
+                }
+                "rest"
+            }
+        }
+        CatWorldMemory.recordVisit(this, spot)
+        PetState.act(this, action)
+        worldSummaryText.text = CatWorldMemory.summary(this)
+        worldView.favoriteSpot = CatWorldMemory.favoriteSpot(this)
+        worldView.visitCounts = CatWorldMemory.visitCounts(this)
+        refreshDashboard()
+        val message = when (spot) {
+            CatWorldSpot.BED -> if (current.sleeping) "Kotek się budzi." else "Kotek układa się na legowisku."
+            CatWorldSpot.BOWL -> "Kotek zagląda do miseczki."
+            CatWorldSpot.TOY -> "Zabawka uruchomiła kocią energię!"
+            CatWorldSpot.MAT -> "Kotek odpoczywa na miękkiej macie."
+        }
+        Toast.makeText(this,message,Toast.LENGTH_SHORT).show()
+    }
+
     private fun refreshDashboard() {
         if (!::statusText.isInitialized) return
         val s=PetState.snapshot(this)
@@ -256,6 +314,9 @@ class MainActivity : Activity() {
         updateNeedMeter("affection",s.affection, "${s.affection}/100", if (s.affection <= 25) 0xFFFF7B9C.toInt() else 0xFFFFD166.toInt())
         val profile = s.personality
         placesText.text = CatScreenMemory.summary(this)
+        worldView.favoriteSpot = CatWorldMemory.favoriteSpot(this)
+        worldView.visitCounts = CatWorldMemory.visitCounts(this)
+        worldSummaryText.text = CatWorldMemory.summary(this)
         dialogueText.text = "„" + CatDialogue.message(s) + "”"
         personalityText.text = "Charakter: " + profile.archetype() + " • " + profile.bondTitle()
         profileDetailsText.text =
