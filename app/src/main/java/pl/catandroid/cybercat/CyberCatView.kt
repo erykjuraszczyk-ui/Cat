@@ -65,6 +65,9 @@ class CyberCatView(context: Context) : View(context) {
     private val oldAtlas: Bitmap? = runCatching {
         context.assets.open("cyber_cat_emotions.webp").use { BitmapFactory.decodeStream(it) }
     }.getOrNull()
+    private val heroSprite: Bitmap? = runCatching {
+        context.assets.open("cyber_cat_hero.webp").use { BitmapFactory.decodeStream(it) }
+    }.getOrNull()
 
     private val handler = Handler(Looper.getMainLooper())
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -172,10 +175,11 @@ class CyberCatView(context: Context) : View(context) {
         }
         if (behavior == CatBehavior.SNEAK) canvas.rotate(2.2f, 90f, 145f)
 
+        val hero = heroSprite
         val fullBodyAtlas = oldAtlas
-        if (fullBodyAtlas != null) {
-            // The supplied reference atlas is the primary character artwork.
-            // Keep whole-body poses together so the on-screen cat matches the concept art.
+        if (hero != null) {
+            drawHeroSprite(canvas, hero)
+        } else if (fullBodyAtlas != null) {
             drawLegacySprite(canvas, fullBodyAtlas)
         } else {
             // Articulated procedural renderer remains available when the atlas is absent.
@@ -228,6 +232,7 @@ class CyberCatView(context: Context) : View(context) {
             drawLeg(canvas, 101f, 122f, rightAngle, frontLength, 7.5f, true, rightLift)
             drawHead(canvas, t, blinking)
         }
+        drawVectorMoodAccent(canvas)
         drawBehaviorAccents(canvas, t)
         drawMicroAccents(canvas)
         drawTouchReactionAccent(canvas)
@@ -726,6 +731,11 @@ class CyberCatView(context: Context) : View(context) {
             }
             else -> Unit
         }
+    }
+
+    private fun drawHeroSprite(canvas: Canvas, bitmap: Bitmap) {
+        dst.set(0f, 0f, 180f, 180f)
+        canvas.drawBitmap(bitmap, null, dst, bitmapPaint)
     }
 
     private fun drawLegacySprite(canvas: Canvas, bitmap: Bitmap) {
